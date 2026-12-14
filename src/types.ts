@@ -57,6 +57,8 @@ export type SearchResult = {
 	title: string;
 	url: string;
 	snippet?: string;
+	/** The engine that produced this result (attached by the chain). */
+	engine?: string;
 };
 
 export type EngineFailure = {
@@ -66,6 +68,7 @@ export type EngineFailure = {
 
 export type SearchResponse = {
 	results: SearchResult[];
-	engine: string;
+	/** Every engine that contributed results, in the order they answered. */
+	engines: string[];
 	failures: EngineFailure[];
 };

@@ -87,7 +87,7 @@ export default function (pi: ExtensionAPI) {
 					: '';
 				return text(
 					`${lines.join('\n\n')}${failed}`,
-					{engine: response.engine, count: response.results.length, failures: response.failures},
+					{engines: response.engines, count: response.results.length, failures: response.failures},
 				);
 			} catch (error) {
 				return text(`web_search: ${(error as Error).message}`);

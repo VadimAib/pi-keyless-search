@@ -53,7 +53,11 @@ export async function search(
 		try {
 			const results = await run(engine, query, limit, options.signal);
 			if (results.length > 0) {
-				return {results, engine: engine.name, failures};
+				return {
+					results: results.map((result) => ({...result, engine: engine.name})),
+					engines: [engine.name],
+					failures,
+				};
 			}
 			failures.push({engine: engine.name, reason: 'no results'});
 		} catch (error) {
