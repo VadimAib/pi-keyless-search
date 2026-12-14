@@ -1,0 +1,44 @@
+{
+  "name": "pi-websearch",
+  "version": "0.1.0",
+  "description": "Web search and page fetch for pi, backed by SearXNG. No MCP, no API keys.",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "web-search",
+    "web-fetch",
+    "searxng",
+    "keyless"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/VadimAib/pi-websearch"
+  },
+  "files": [
+    "src",
+    "recipes",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": ["./src/index.ts"]
+  },
+  "scripts": {
+    "build": "tsc --outDir dist --noEmit false",
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "smoke": "node scripts/smoke.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

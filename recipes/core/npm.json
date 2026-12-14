@@ -1,0 +1,14 @@
+{
+	"name": "npm",
+	"category": "code",
+	"kind": "json",
+	"url": "https://registry.npmjs.org/-/v1/search?text={query}&size=10",
+	"results": "objects",
+	"fields": {
+		"title": {"path": "package/name"},
+		"url": {"path": "package/links/npm"},
+		"snippet": {"path": "package/description"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

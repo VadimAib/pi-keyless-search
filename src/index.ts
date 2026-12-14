@@ -1,0 +1,120 @@
+import {search} from './chain.js';
+import {loadConfig} from './config.js';
+import {fetchPage} from './fetch.js';
+import {loadEngines} from './recipes.js';
+
+/**
+ * The slice of pi's extension API this extension uses. Declared locally so the
+ * package has no dependency on the host: pi passes the API to the default
+ * export, and tool parameters are plain JSON Schema.
+ */
+type ToolDefinition = {
+	name: string;
+	label?: string;
+	description: string;
+	parameters: Record<string, unknown>;
+	execute: (
+		toolCallId: string,
+		params: Record<string, unknown>,
+		signal?: AbortSignal,
+	) => Promise<{content: {type: 'text'; text: string}[]; details?: Record<string, unknown>}>;
+};
+
+type ExtensionAPI = {
+	registerTool(definition: ToolDefinition): void;
+};
+
+const SEARCH_PARAMETERS = {
+	type: 'object',
+	properties: {
+		query: {type: 'string', description: 'Search query'},
+		category: {
+			type: 'string',
+			description: 'web (default), academic, code, reference, news or media',
+		},
+		engines: {
+			type: 'array',
+			items: {type: 'string'},
+			description: 'Explicit engine names, in order; overrides category',
+		},
+		limit: {type: 'number', description: 'Maximum results (default 10)'},
+	},
+	required: ['query'],
+} as const;
+
+const FETCH_PARAMETERS = {
+	type: 'object',
+	properties: {
+		url: {type: 'string', description: 'The page to fetch'},
+	},
+	required: ['url'],
+} as const;
+
+function text(value: string, details?: Record<string, unknown>) {
+	return {content: [{type: 'text' as const, text: value}], ...(details ? {details} : {})};
+}
+
+export default function (pi: ExtensionAPI) {
+	pi.registerTool({
+		name: 'web_search',
+		label: 'Web Search',
+		description:
+			'Search the web through keyless engines (Crossref, Europe PMC, npm, StackExchange, GitHub, Open Library, Hacker News, Mwmbl). Pick a category for academic, code, reference or news results.',
+		parameters: SEARCH_PARAMETERS,
+		async execute(_toolCallId, params, signal) {
+			const config = loadConfig();
+			const query = String(params.query ?? '').trim();
+			if (!query) return text('web_search: the query is empty');
+			const category = typeof params.category === 'string' ? params.category : config.category;
+			const engines = Array.isArray(params.engines)
+				? params.engines.map(String)
+				: config.engines;
+			const limit = typeof params.limit === 'number' ? params.limit : config.limit;
+
+			try {
+				const response = await search(loadEngines(config), query, {
+					category,
+					engines,
+					limit,
+					signal,
+				});
+				const lines = response.results.map(
+					(result, index) =>
+						`${index + 1}. ${result.title}\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
+				);
+				const failed = response.failures.length
+					? `\n\n(failed first: ${response.failures.map((failure) => `${failure.engine}: ${failure.reason}`).join('; ')})`
+					: '';
+				return text(
+					`${lines.join('\n\n')}${failed}`,
+					{engine: response.engine, count: response.results.length, failures: response.failures},
+				);
+			} catch (error) {
+				return text(`web_search: ${(error as Error).message}`);
+			}
+		},
+	});
+
+	pi.registerTool({
+		name: 'web_fetch',
+		label: 'Web Fetch',
+		description:
+			'Fetch a web page and return its readable text. Refuses private hosts (localhost, 10/8, 192.168/16, ...).',
+		parameters: FETCH_PARAMETERS,
+		async execute(_toolCallId, params, signal) {
+			const config = loadConfig();
+			const url = String(params.url ?? '').trim();
+			if (!url) return text('web_fetch: the url is empty');
+			try {
+				const page = await fetchPage(url, {timeoutMs: config.timeoutMs, signal});
+				return text(`# ${page.title}\n\n${page.url}\n\n${page.text}`, {
+					url: page.url,
+					title: page.title,
+					truncated: page.truncated,
+				});
+			} catch (error) {
+				return text(`web_fetch: ${(error as Error).message}`);
+			}
+		},
+	});
+}

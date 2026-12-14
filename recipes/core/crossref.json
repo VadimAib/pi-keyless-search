@@ -1,0 +1,14 @@
+{
+	"name": "crossref",
+	"category": "academic",
+	"kind": "json",
+	"url": "https://api.crossref.org/works?query={query}&rows=10",
+	"results": "message/items",
+	"fields": {
+		"title": {"path": "title/0"},
+		"url": {"path": "URL"},
+		"snippet": {"path": "abstract"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

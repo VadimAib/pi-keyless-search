@@ -1,0 +1,15 @@
+{
+	"name": "zenodo",
+	"category": "academic",
+	"kind": "json",
+	"url": "https://zenodo.org/api/records?q={query}&size=10",
+	"results": "hits/hits",
+	"disabled": true,
+	"fields": {
+		"title": {"path": "metadata/title"},
+		"url": {"path": "links/self_html"},
+		"snippet": {"path": "metadata/description"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

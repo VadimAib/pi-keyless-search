@@ -1,0 +1,15 @@
+{
+	"name": "packagist",
+	"category": "code",
+	"kind": "json",
+	"url": "https://packagist.org/search.json?q={query}",
+	"results": "results",
+	"disabled": true,
+	"fields": {
+		"title": {"path": "name"},
+		"url": {"path": "url"},
+		"snippet": {"path": "description"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

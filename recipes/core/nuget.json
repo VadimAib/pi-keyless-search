@@ -1,0 +1,15 @@
+{
+	"name": "nuget",
+	"category": "code",
+	"kind": "json",
+	"url": "https://azuresearch-usnc.nuget.org/query?q={query}&take=10",
+	"results": "data",
+	"disabled": true,
+	"fields": {
+		"title": {"path": "id"},
+		"url": {"path": "projectUrl"},
+		"snippet": {"path": "description"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

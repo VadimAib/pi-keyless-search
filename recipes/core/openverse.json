@@ -1,0 +1,15 @@
+{
+	"name": "openverse",
+	"category": "media",
+	"kind": "json",
+	"url": "https://api.openverse.org/v1/images/?q={query}&page_size=10",
+	"results": "results",
+	"disabled": true,
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "foreign_landing_url"},
+		"snippet": {"path": "creator"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

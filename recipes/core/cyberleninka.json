@@ -1,0 +1,23 @@
+{
+	"name": "cyberleninka",
+	"category": "academic",
+	"kind": "json",
+	"url": "https://cyberleninka.ru/api/search",
+	"method": "POST",
+	"body": "{\"mode\":\"articles\",\"q\":\"{query}\",\"size\":10,\"from\":0}",
+	"headers": {
+		"content-type": "application/json",
+		"accept": "application/json",
+		"origin": "https://cyberleninka.ru",
+		"referer": "https://cyberleninka.ru/"
+	},
+	"results": "articles",
+	"urlPrefix": "https://cyberleninka.ru",
+	"fields": {
+		"title": {"path": "name"},
+		"url": {"path": "link"},
+		"snippet": {"path": "annotation"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

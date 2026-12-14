@@ -1,0 +1,15 @@
+{
+	"name": "openlibrary",
+	"category": "reference",
+	"kind": "json",
+	"url": "https://openlibrary.org/search.json?q={query}&limit=10",
+	"results": "docs",
+	"urlPrefix": "https://openlibrary.org",
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "key"},
+		"snippet": {"path": "author_name/0"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

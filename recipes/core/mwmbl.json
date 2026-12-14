@@ -1,0 +1,14 @@
+{
+	"name": "mwmbl",
+	"category": "web",
+	"kind": "json",
+	"url": "https://api.mwmbl.org/api/v2/search/?q={query}",
+	"results": "results",
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "url"},
+		"snippet": {"path": "content"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

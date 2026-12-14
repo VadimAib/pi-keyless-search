@@ -1,0 +1,16 @@
+{
+	"name": "dockerhub",
+	"category": "code",
+	"kind": "json",
+	"url": "https://hub.docker.com/v2/search/repositories/?query={query}&page_size=10",
+	"results": "results",
+	"urlPrefix": "https://hub.docker.com/r/",
+	"disabled": true,
+	"fields": {
+		"title": {"path": "repo_name"},
+		"url": {"path": "repo_name"},
+		"snippet": {"path": "short_description"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

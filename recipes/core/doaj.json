@@ -1,0 +1,15 @@
+{
+	"name": "doaj",
+	"category": "academic",
+	"kind": "json",
+	"url": "https://doaj.org/api/search/articles/{query}?pageSize=10",
+	"results": "results",
+	"disabled": true,
+	"fields": {
+		"title": {"path": "bibjson/title"},
+		"url": {"path": "bibjson/link/0/url"},
+		"snippet": {"path": "bibjson/abstract"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

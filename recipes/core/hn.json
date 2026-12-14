@@ -1,0 +1,14 @@
+{
+	"name": "hn",
+	"category": "news",
+	"kind": "json",
+	"url": "https://hn.algolia.com/api/v1/search?query={query}&hitsPerPage=10",
+	"results": "hits",
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "url"},
+		"snippet": {"path": "story_text"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

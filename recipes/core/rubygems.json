@@ -1,0 +1,15 @@
+{
+	"name": "rubygems",
+	"category": "code",
+	"kind": "json",
+	"url": "https://rubygems.org/api/v1/search.json?query={query}",
+	"results": "",
+	"disabled": true,
+	"fields": {
+		"title": {"path": "name"},
+		"url": {"path": "project_uri"},
+		"snippet": {"path": "info"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

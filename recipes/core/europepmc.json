@@ -1,0 +1,15 @@
+{
+	"name": "europepmc",
+	"category": "academic",
+	"kind": "json",
+	"url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query={query}&format=json&pageSize=10",
+	"results": "resultList/result",
+	"urlPrefix": "https://doi.org/",
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "doi"},
+		"snippet": {"path": "abstractText"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

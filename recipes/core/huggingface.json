@@ -1,0 +1,16 @@
+{
+	"name": "huggingface",
+	"category": "code",
+	"kind": "json",
+	"url": "https://huggingface.co/api/models?search={query}&limit=10",
+	"results": "",
+	"urlPrefix": "https://huggingface.co/",
+	"disabled": true,
+	"fields": {
+		"title": {"path": "id"},
+		"url": {"path": "id"},
+		"snippet": {"path": "tags/0"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}

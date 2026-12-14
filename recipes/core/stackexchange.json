@@ -1,0 +1,14 @@
+{
+	"name": "stackexchange",
+	"category": "code",
+	"kind": "json",
+	"url": "https://api.stackexchange.com/2.3/search?order=desc&sort=relevance&intitle={query}&site=stackoverflow",
+	"results": "items",
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "link"},
+		"snippet": {"path": "body"}
+	},
+	"limit": 10,
+	"timeoutMs": 15000
+}
