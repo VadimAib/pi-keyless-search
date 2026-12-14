@@ -27,8 +27,11 @@ export async function startServer(options = {}) {
 	const routes = options.routes ?? {};
 	const requests = [];
 
+	// Set once the port is known, so a route function sees the real origin.
+	let origin = 'http://127.0.0.1';
+
 	const server = createServer(async (request, response) => {
-		const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+		const url = new URL(request.url ?? '/', origin);
 		const body = await readBody(request);
 		requests.push({
 			method: request.method,
@@ -60,9 +63,11 @@ export async function startServer(options = {}) {
 
 	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 	const {port} = server.address();
+	origin = `http://127.0.0.1:${port}`;
 
 	return {
 		base: `http://127.0.0.1:${port}`,
+		port,
 		requests,
 		close: () => new Promise((resolve) => server.close(resolve)),
 	};

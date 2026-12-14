@@ -1,0 +1,162 @@
+# pi-websearch
+
+Web search and page fetch for [pi](https://pi.dev), as a pi extension. No MCP, no
+API keys. Two tools:
+
+- **`web_search`** — query one or more keyless engines and get merged,
+  source-named results.
+- **`web_fetch`** — fetch a page and get its readable text, with an SSRF guard.
+
+Engines are plain recipes (a URL template, HTTP method, and field paths), so any
+keyless JSON or HTML API can be added without code. SearXNG is intentionally not
+the foundation: public instances measured as unusable defaults (HTML instead of
+JSON, or 429), so the built-in engines stand on their own.
+
+## Install
+
+`pi-websearch` is a [pi package](https://pi.dev). Install it into pi:
+
+```bash
+pi install npm:pi-websearch
+```
+
+pi loads `src/index.ts` as the extension and registers both tools. No config is
+required for the first search.
+
+## Usage
+
+The model calls the tools directly. Each returns numbered results with the
+producing engine named, e.g.
+
+```
+1. Some paper title [crossref]
+   https://doi.org/10.xxxx/...
+   Abstract snippet…
+```
+
+### `web_search`
+
+| Param | Meaning |
+|---|---|
+| `query` | The search text. |
+| `category` | `web` (default), `academic`, `code`, `reference`, `news`, `media`. Picks the enabled engines of that intent. |
+| `engines` | Explicit engine names, in order; overrides `category`. |
+| `limit` | Maximum results (default 10). |
+| `mode` | `all` (default for a category) queries every enabled engine and merges; `first` (default for an explicit list) stops at the first answer. |
+
+**Merging.** In `all` mode, up to three engines run at once. Their answers are
+interleaved by rank (first result of each engine, then second, …) and
+duplicates are dropped by normalised URL before the limit is applied. Every
+result names its engine; every engine that did not contribute is listed under
+`failures` with a reason.
+
+**Cache.** A repeated identical query within the session is answered from an
+in-memory cache (TTL 5 minutes, 100 entries) without touching the network, so
+iterating on a question does not re-spend per-IP quotas (Mwmbl 1000/month,
+GitHub 10/minute). A cache hit returns the stored answer with `cached: true`.
+
+### `web_fetch`
+
+| Param | Meaning |
+|---|---|
+| `url` | The page to fetch. |
+
+Returns the page title and readable text. The charset is read from the
+`Content-Type` header or the document's `<meta>` tag, so non-UTF-8 pages (e.g.
+Windows-1251 Russian, GBK Chinese) decode correctly. Responses are capped at
+5 MB and 30 000 characters. Private hosts (loopback, `10/8`, `192.168/16`,
+link-local, `.local`) are refused, and a redirect that lands on a different
+private host is re-checked and refused.
+
+## Built-in engines
+
+20 recipes ship in `recipes/core/`. Nine are enabled by default; the other eleven
+are present but off until you name them (or clear `disabled`).
+
+| Category | Enabled by default |
+|---|---|
+| `academic` | crossref, europepmc, cyberleninka |
+| `code` | github, npm, stackexchange |
+| `reference` | openlibrary |
+| `news` | hn |
+| `web` | mwmbl |
+
+Opt-in (add to `engines`, or remove from `disabled`): zenodo, doaj, devto,
+internet archive (`archive`), gitlab, huggingface, nuget, packagist, rubygems,
+dockerhub, openverse.
+
+Which endpoints actually work changes over time; the probe table with reasons
+lives in [`docs/engines.md`](docs/engines.md).
+
+## Config
+
+Options live in `~/.config/pi-websearch/config.json` (override the path with
+`PI_WEBSEARCH_CONFIG`):
+
+```json
+{
+  "category": "web",
+  "limit": 10,
+  "timeoutMs": 15000,
+  "recipes": ["./my-recipes"],
+  "engines": null,
+  "disabled": ["mwmbl"],
+  "mode": "all",
+  "cacheTtlMs": 300000,
+  "cacheMax": 100
+}
+```
+
+Precedence, highest first:
+
+1. A tool parameter (`engines`, `mode`, `limit`, …) overrides config.
+2. An explicit `engines` list overrides `category`.
+3. A recipe in `recipes` with the same `name` replaces a built-in one.
+4. `disabled` removes built-in engines from the default chain; naming an engine
+   in `engines` re-includes it.
+
+## Adding your own engine
+
+Drop a JSON recipe in a directory named by `config.recipes`, or in
+`recipes/core/` for a fork. Minimal shape:
+
+```json
+{
+  "name": "myapi",
+  "category": "web",
+  "kind": "json",
+  "url": "https://api.example.com/search?q={query}",
+  "results": "items",
+  "fields": {
+    "title": { "path": "title" },
+    "url": { "path": "link" },
+    "snippet": { "path": "excerpt" }
+  },
+  "limit": 10,
+  "timeoutMs": 15000,
+  "order": 50
+}
+```
+
+`kind: "html"` instead of `"json"` uses CSS selectors: `item` names one result,
+`fields` use `selector` (and optionally `attr`, e.g. `href`), and optional
+`ready` / `empty` / `blocked` selectors mark rendered, no-results, and
+challenge pages. See `src/types.ts` for the full field set.
+
+## Development
+
+```bash
+npm install
+npm run build          # tsc -> dist
+npm test               # offline fixture tests, no network
+npm run smoke          # live check against the real engines, needs network
+npm run typecheck
+```
+
+The offline suite (`test/`) runs every engine and fetch path against a local
+fixture server, so it is deterministic and CI-safe. `npm run smoke` is the live
+check and is not part of CI.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

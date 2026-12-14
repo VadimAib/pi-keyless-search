@@ -24,6 +24,9 @@ export type HttpResult = {
 	status: number;
 	url: string;
 	text: string;
+	/** The raw response bytes, so a caller can re-decode with a detected charset. */
+	bytes: Buffer;
+	contentType: string;
 };
 
 export class HttpError extends Error {
@@ -50,9 +53,9 @@ const MISSING = new Set([404, 410]);
 export async function httpGet(url: string, options: HttpOptions = {}): Promise<HttpResult> {
 	const {method = 'GET', body, headers, timeoutMs = 15_000, signal} = options;
 	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(new Error('timeout')), timeoutMs);
-	const onAbort = () => controller.abort(signal?.reason);
+	const timer = setTimeout(() => controller.abort(new Error('timeout')), timeoutMs);	const onAbort = () => controller.abort(signal?.reason);
 	signal?.addEventListener('abort', onAbort, {once: true});
+
 
 	try {
 		const response = await fetch(url, {
@@ -62,7 +65,14 @@ export async function httpGet(url: string, options: HttpOptions = {}): Promise<H
 			redirect: 'follow',
 			signal: controller.signal,
 		});
-		const text = await response.text();
+		const buffer = Buffer.from(await response.arrayBuffer());
+		const result: HttpResult = {
+			status: response.status,
+			url: response.url || url,
+			text: new TextDecoder('utf-8').decode(buffer),
+			bytes: buffer,
+			contentType: response.headers.get('content-type') ?? '',
+		};
 		if (BLOCKED.has(response.status)) {
 			throw new HttpError('blocked', `HTTP ${response.status} from ${url}`);
 		}
@@ -72,7 +82,7 @@ export async function httpGet(url: string, options: HttpOptions = {}): Promise<H
 		if (!response.ok) {
 			throw new HttpError('transport', `HTTP ${response.status} from ${url}`);
 		}
-		return {status: response.status, url: response.url || url, text};
+		return result;
 	} catch (error) {
 		if (error instanceof HttpError) throw error;
 		if (controller.signal.aborted) {

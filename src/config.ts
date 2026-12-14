@@ -15,8 +15,12 @@ export type Config = {
 	engines?: string[];
 	/** Built-in engines to leave out of the default chain. */
 	disabled: string[];
-	/** A SearXNG instance to use instead of the built-in engines. */
-	searxngUrl?: string;
+	/** Default search mode; when unset, `all` for a category and `first` for an explicit list. */
+	mode?: 'all' | 'first';
+	/** How long a search answer is cached, in milliseconds. Default 5 minutes. */
+	cacheTtlMs: number;
+	/** How many search answers the cache keeps. Default 100. */
+	cacheMax: number;
 };
 
 export const DEFAULTS: Config = {
@@ -25,6 +29,8 @@ export const DEFAULTS: Config = {
 	timeoutMs: 15_000,
 	recipes: [],
 	disabled: [],
+	cacheTtlMs: 5 * 60_000,
+	cacheMax: 100,
 };
 
 export function configPath(): string {
@@ -33,19 +39,25 @@ export function configPath(): string {
 
 export function loadConfig(): Config {
 	const path = configPath();
-	let file: Partial<Config> = {};
+	let file: Record<string, unknown> = {};
 	if (existsSync(path)) {
 		try {
-			file = JSON.parse(readFileSync(path, 'utf8')) as Partial<Config>;
+			file = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 		} catch (error) {
 			throw new Error(`pi-websearch: cannot read ${path}: ${(error as Error).message}`);
 		}
 	}
+	const pick = <T>(key: string, fallback: T): T =>
+		file[key] === undefined ? fallback : (file[key] as T);
 	return {
-		...DEFAULTS,
-		...file,
-		recipes: file.recipes ?? DEFAULTS.recipes,
-		disabled: file.disabled ?? DEFAULTS.disabled,
-		searxngUrl: process.env.SEARXNG_URL ?? file.searxngUrl,
+		category: pick('category', DEFAULTS.category),
+		limit: pick('limit', DEFAULTS.limit),
+		timeoutMs: pick('timeoutMs', DEFAULTS.timeoutMs),
+		recipes: pick('recipes', DEFAULTS.recipes),
+		engines: pick('engines', undefined),
+		disabled: pick('disabled', DEFAULTS.disabled),
+		mode: file.mode === 'all' || file.mode === 'first' ? file.mode : undefined,
+		cacheTtlMs: pick('cacheTtlMs', DEFAULTS.cacheTtlMs),
+		cacheMax: pick('cacheMax', DEFAULTS.cacheMax),
 	};
 }

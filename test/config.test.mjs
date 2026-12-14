@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {test} from 'node:test';
+import {loadConfig} from '../dist/config.js';
+
+function withConfigJson(value, fn) {
+	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-config-'));
+	const path = value === undefined ? join(dir, 'absent.json') : join(dir, 'config.json');
+	if (value !== undefined) writeFileSync(path, value);
+	const previous = process.env.PI_WEBSEARCH_CONFIG;
+	process.env.PI_WEBSEARCH_CONFIG = path;
+	try {
+		return fn(path);
+	} finally {
+		if (previous === undefined) delete process.env.PI_WEBSEARCH_CONFIG;
+		else process.env.PI_WEBSEARCH_CONFIG = previous;
+	}
+}
+
+test('defaults apply when no config file exists', () => {
+	withConfigJson(undefined, () => {
+		const config = loadConfig();
+		assert.equal(config.category, 'web');
+		assert.equal(config.limit, 10);
+		assert.equal(config.timeoutMs, 15_000);
+		assert.deepEqual(config.recipes, []);
+		assert.deepEqual(config.disabled, []);
+		assert.equal(config.engines, undefined);
+		assert.equal(config.mode, undefined);
+		assert.equal(config.cacheTtlMs, 5 * 60_000);
+		assert.equal(config.cacheMax, 100);
+	});
+});
+
+test('a config file overrides the defaults', () => {
+	withConfigJson(
+		JSON.stringify({limit: 5, category: 'academic', recipes: ['d:\\r'], disabled: ['mwmbl'], mode: 'first', cacheTtlMs: 60_000, cacheMax: 7, engines: ['zenodo']}),
+		() => {
+			const config = loadConfig();
+			assert.equal(config.limit, 5);
+			assert.equal(config.category, 'academic');
+			assert.deepEqual(config.recipes, ['d:\\r']);
+			assert.deepEqual(config.disabled, ['mwmbl']);
+			assert.equal(config.mode, 'first');
+			assert.equal(config.cacheTtlMs, 60_000);
+			assert.equal(config.cacheMax, 7);
+			assert.deepEqual(config.engines, ['zenodo']);
+		},
+	);
+});
+
+test('unknown fields are dropped, including the retired searxngUrl', () => {
+	withConfigJson(JSON.stringify({limit: 3, searxngUrl: 'http://searx.example/'}), () => {
+		const config = loadConfig();
+		assert.equal(config.limit, 3);
+		assert.equal('searxngUrl' in config, false);
+	});
+});
+
+test('an invalid mode falls back to the chain default', () => {
+	withConfigJson(JSON.stringify({mode: 'everything'}), () => {
+		const config = loadConfig();
+		assert.equal(config.mode, undefined);
+	});
+});
+
+test('corrupt JSON is a named error', () => {
+	withConfigJson('{nope', (path) => {
+		assert.throws(() => loadConfig(), (error) => error.message.includes('cannot read') && error.message.includes(path));
+	});
+});

@@ -1,6 +1,7 @@
 import {SearchCache} from './cache.js';
 import {search} from './chain.js';
 import {loadConfig} from './config.js';
+import type {Config} from './config.js';
 import {fetchPage} from './fetch.js';
 import {loadEngines} from './recipes.js';
 import type {SearchResponse} from './types.js';
@@ -14,6 +15,8 @@ type ToolDefinition = {
 	name: string;
 	label?: string;
 	description: string;
+	promptSnippet?: string;
+	promptGuidelines?: string[];
 	parameters: Record<string, unknown>;
 	execute: (
 		toolCallId: string,
@@ -63,7 +66,11 @@ function text(value: string, details?: Record<string, unknown>) {
 }
 
 /** Session-local: one cache for the whole extension process. */
-const cache = new SearchCache();
+let sharedCache: SearchCache | undefined;
+function cacheFor(config: Config): SearchCache {
+	sharedCache ??= new SearchCache({ttlMs: config.cacheTtlMs, max: config.cacheMax});
+	return sharedCache;
+}
 
 function renderSearch(response: SearchResponse): string {
 	const lines = response.results.map(
@@ -82,6 +89,12 @@ export default function (pi: ExtensionAPI) {
 		label: 'Web Search',
 		description:
 			'Search the web through keyless engines (Crossref, Europe PMC, npm, StackExchange, GitHub, Open Library, Hacker News, Mwmbl). Pick a category for academic, code, reference or news results.',
+			promptSnippet: 'Search the web through keyless engines; results name their source URL',
+			promptGuidelines: [
+				'Use web_search before answering factual, current or technical questions; do not rely on the model alone for things you can check.',
+				'Pass a category to web_search when the question is academic, about code, about books or references, or about news.',
+				'Cite the URLs that web_search returned in the answer, so the user can check the claims.',
+			],
 		parameters: SEARCH_PARAMETERS,
 		async execute(_toolCallId, params, signal) {
 			const config = loadConfig();
@@ -92,10 +105,11 @@ export default function (pi: ExtensionAPI) {
 				? params.engines.map(String)
 				: config.engines;
 			const limit = typeof params.limit === 'number' ? params.limit : config.limit;
-			const mode = params.mode === 'all' || params.mode === 'first' ? params.mode : undefined;
+			const mode =
+			params.mode === 'all' || params.mode === 'first' ? params.mode : config.mode;
 
 			const cacheKey = SearchCache.key(query, category, engines, limit, mode);
-			const cached = cache.get(cacheKey);
+			const cached = cacheFor(config).get(cacheKey);
 			if (cached) {
 				return text(renderSearch(cached), {
 					cached: true,
@@ -113,7 +127,7 @@ export default function (pi: ExtensionAPI) {
 					mode,
 					signal,
 				});
-				cache.set(cacheKey, response);
+				cacheFor(config).set(cacheKey, response);
 				return text(
 					renderSearch(response),
 					{engines: response.engines, count: response.results.length, failures: response.failures},
@@ -129,6 +143,11 @@ export default function (pi: ExtensionAPI) {
 		label: 'Web Fetch',
 		description:
 			'Fetch a web page and return its readable text. Refuses private hosts (localhost, 10/8, 192.168/16, ...).',
+			promptSnippet: 'Fetch a web page and return its readable text',
+			promptGuidelines: [
+				'Use web_fetch when a web_search result’s snippet is not enough to answer the question.',
+				'Do not call web_fetch twice for the same URL in one session; reuse the text it returned.',
+			],
 		parameters: FETCH_PARAMETERS,
 		async execute(_toolCallId, params, signal) {
 			const config = loadConfig();

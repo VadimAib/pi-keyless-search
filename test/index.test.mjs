@@ -46,6 +46,31 @@ async function toolAgainst(base) {
 	return {webSearch: tools.find((tool) => tool.name === 'web_search')};
 }
 
+test('tools register with prompt guidance that names the tool', () => {
+	const tools = [];
+	ext({registerTool: (definition) => tools.push(definition)});
+
+	const webSearch = tools.find((tool) => tool.name === 'web_search');
+	const webFetch = tools.find((tool) => tool.name === 'web_fetch');
+
+	assert.ok(webSearch.promptSnippet, 'web_search has a promptSnippet');
+	assert.ok(webSearch.promptGuidelines?.length, 'web_search has guidelines');
+	for (const line of webSearch.promptGuidelines ?? []) {
+		assert.ok(line.includes('web_search'), `guideline names its tool: ${line}`);
+	}
+	assert.ok(webFetch.promptSnippet, 'web_fetch has a promptSnippet');
+	for (const line of webFetch.promptGuidelines ?? []) {
+		assert.ok(line.includes('web_fetch'), `guideline names its tool: ${line}`);
+	}
+	assert.deepEqual(Object.keys(webSearch.parameters.properties), [
+		'query',
+		'category',
+		'engines',
+		'limit',
+		'mode',
+	]);
+});
+
 test('a repeated query is answered from the cache, not the network', async () => {
 	await withServer({routes: {'/items.json': {body: JSON.stringify({items: FIXTURE_ITEMS})}}}, async (server) => {
 		const {webSearch} = await toolAgainst(server.base);
