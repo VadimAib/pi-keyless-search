@@ -23,7 +23,7 @@ function htmlEngine(base, file, overrides = {}) {
 
 test('an HTML engine maps items and resolves relative URLs', async () => {
 	await withServer({}, async (server) => {
-		const results = await runHtmlEngine(htmlEngine(server.base, 'html-results.html'), 'linear b', {
+		const {results} = await runHtmlEngine(htmlEngine(server.base, 'html-results.html'), 'linear b', {
 			limit: 10,
 		});
 
@@ -40,7 +40,7 @@ test('an HTML engine maps items and resolves relative URLs', async () => {
 
 test('an empty result page is an empty answer, not an error', async () => {
 	await withServer({}, async (server) => {
-		const results = await runHtmlEngine(
+		const {results} = await runHtmlEngine(
 			htmlEngine(server.base, 'html-empty.html', {empty: '.nothing'}),
 			'linear b',
 			{limit: 10},
@@ -68,5 +68,35 @@ test('a page where ready never matched is a recipe failure', async () => {
 			runHtmlEngine(htmlEngine(server.base, 'html-notready.html'), 'linear b', {limit: 10}),
 			(error) => error instanceof HttpError && error.kind === 'recipe',
 		);
+	});
+});
+
+test('an HTML engine item without a url is skipped and counted', async () => {
+	const html = `
+		<html><body id="results">
+			<div class="result"><a class="link" href="/a">Item A</a></div>
+			<div class="result"><span class="title">Item B no link</span></div>
+		</body></html>
+	`;
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		const {results, skipped} = await runHtmlEngine(
+			{
+				name: 'html',
+				category: 'web',
+				kind: 'html',
+				url: `${server.base}/page.html?q={query}`,
+				ready: '#results',
+				item: '.result',
+				fields: {
+					title: {selector: '.link, .title'},
+					url: {selector: '.link', attr: 'href'},
+				},
+			},
+			'linear b',
+			{limit: 10},
+		);
+		assert.equal(results.length, 1);
+		assert.equal(results[0].title, 'Item A');
+		assert.equal(skipped, 1);
 	});
 });

@@ -4,10 +4,11 @@
 	"kind": "json",
 	"url": "https://azuresearch-usnc.nuget.org/query?q={query}&take=10",
 	"results": "data",
+	"urlTemplate": "https://www.nuget.org/packages/{id}",
 	"disabled": true,
 	"fields": {
 		"title": {"path": "id"},
-		"url": {"path": "projectUrl"},
+		"url": {"path": "id", "required": true},
 		"snippet": {"path": "description"}
 	},
 	"limit": 10,

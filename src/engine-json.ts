@@ -1,4 +1,4 @@
-import {fillTemplate, httpGet, HttpError} from './http.js';
+import {fillItemTemplate, fillTemplate, httpGet, HttpError} from './http.js';
 import {getPath, getString} from './path.js';
 import type {FieldSpec, JsonEngine, SearchResult} from './types.js';
 
@@ -24,12 +24,35 @@ function readField(item: unknown, spec: FieldSpec): string | undefined {
 	return text || undefined;
 }
 
+/** Build a result URL: `urlTemplate` wins over `urlPrefix + url field`. */
+function buildUrl(
+	engine: JsonEngine,
+	item: Record<string, unknown>,
+	rawUrl: string | undefined,
+): string | undefined {
+	if (engine.urlTemplate) {
+		let missing = false;
+		const url = engine.urlTemplate.replaceAll(/\{([^}]+)\}/g, (_match, key) => {
+			const value = item[key];
+			if (value === null || value === undefined || value === '') {
+				missing = true;
+				return '';
+			}
+			return String(value);
+		});
+		if (missing) return undefined;
+		return url || undefined;
+	}
+	if (!rawUrl) return undefined;
+	return engine.urlPrefix ? engine.urlPrefix + rawUrl : rawUrl;
+}
+
 /** Run one JSON-API engine: fetch, walk the results path, map the fields. */
 export async function runJsonEngine(
 	engine: JsonEngine,
 	query: string,
 	options: {limit: number; signal?: AbortSignal},
-): Promise<SearchResult[]> {
+): Promise<{results: SearchResult[]; skipped: number}> {
 	const url = fillTemplate(engine.url, {query});
 	const body = engine.body ? fillTemplate(engine.body, {query}) : undefined;
 	const {text} = await httpGet(url, {
@@ -54,17 +77,30 @@ export async function runJsonEngine(
 
 	const limit = Math.min(engine.limit ?? options.limit, options.limit);
 	const results: SearchResult[] = [];
+	let skipped = 0;
 	for (const item of items) {
+		if (typeof item !== 'object' || item === null) {
+			skipped++;
+			continue;
+		}
 		const title = readField(item, engine.fields.title);
+		if (!title) {
+			skipped++;
+			continue;
+		}
 		const rawUrl = readField(item, engine.fields.url);
-		if (!title || !rawUrl) continue;
+		const resultUrl = buildUrl(engine, item as Record<string, unknown>, rawUrl);
+		if (!resultUrl) {
+			skipped++;
+			continue;
+		}
 		const snippet = engine.fields.snippet ? readField(item, engine.fields.snippet) : undefined;
 		results.push({
 			title,
-			url: engine.urlPrefix ? engine.urlPrefix + rawUrl : rawUrl,
+			url: resultUrl,
 			...(snippet ? {snippet} : {}),
 		});
 		if (results.length >= limit) break;
 	}
-	return results;
+	return {results, skipped};
 }

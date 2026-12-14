@@ -212,6 +212,34 @@ test('an explicit engine list with mode all merges in caller order', async () =>
 	);
 });
 
+test('skipped items are counted when a required field is missing', async () => {
+	const json = (items) => ({body: JSON.stringify({items}), headers: {'content-type': 'application/json'}});
+	await withServer(
+		{routes: {'/items.json': json([
+			{title: 'has url', url: 'https://example.com/has-url'},
+			{title: 'no url'},
+			{title: 'no title'},
+		])}},
+		async (server) => {
+			const e = engine(server.base, {
+				name: 'fixture',
+				url: `${server.base}/items.json?q={query}`,
+				fields: {
+					title: {path: 'title', required: true},
+					url: {path: 'url', required: true},
+				},
+			});
+
+			const response = await search([e], 'linear b', {limit: 10, category: 'web'});
+
+			assert.equal(response.results.length, 1);
+			assert.equal(response.results[0].title, 'has url');
+			assert.equal(response.skipped, 2);
+			assert.deepEqual(response.failures, []);
+		},
+	);
+});
+
 test('every engine failed: each failure is named in the error', async () => {
 	await withServer(
 		{

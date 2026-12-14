@@ -4,10 +4,10 @@
 	"kind": "json",
 	"url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query={query}&format=json&pageSize=10",
 	"results": "resultList/result",
-	"urlPrefix": "https://doi.org/",
+	"urlTemplate": "https://doi.org/{doi}",
 	"fields": {
 		"title": {"path": "title"},
-		"url": {"path": "doi"},
+		"url": {"path": "doi", "required": true},
 		"snippet": {"path": "abstractText"}
 	},
 	"limit": 10,

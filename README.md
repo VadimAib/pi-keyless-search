@@ -143,6 +143,41 @@ Drop a JSON recipe in a directory named by `config.recipes`, or in
 `ready` / `empty` / `blocked` selectors mark rendered, no-results, and
 challenge pages. See `src/types.ts` for the full field set.
 
+### URL from item fields (`urlTemplate`)
+
+When the URL can't be taken directly from a field, use `urlTemplate` with
+placeholders like `{doi}` or `{id}`. The URL is rendered from the item's
+top-level fields; if a placeholder is missing, the item is skipped:
+
+```json
+{
+  "name": "europepmc",
+  "category": "academic",
+  "kind": "json",
+  "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query={query}&format=json&pageSize=10",
+  "results": "resultList/result",
+  "urlTemplate": "https://doi.org/{doi}",
+  "fields": {
+    "title": { "path": "title" },
+    "url": { "path": "doi", "required": true },
+    "snippet": { "path": "abstractText" }
+  }
+}
+```
+
+### Required fields
+
+The `required: true` flag on a field makes the skip explicit: when the field is
+missing or empty, the item is not counted as a result and is added to
+`skipped` instead. Without `required`, a missing `url` or `title` still skips
+the item, but the flag documents the intent.
+
+### Skipped count
+
+Search responses report `skipped` — the number of items dropped across all
+engines because a required field was missing. In `web_search` it's returned in
+`details.skipped`, so you can see when results are being silently dropped.
+
 ## Development
 
 ```bash

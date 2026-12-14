@@ -116,6 +116,7 @@ export default function (pi: ExtensionAPI) {
 					engines: cached.engines,
 					count: cached.results.length,
 					failures: cached.failures,
+					skipped: cached.skipped,
 				});
 			}
 
@@ -130,7 +131,7 @@ export default function (pi: ExtensionAPI) {
 				cacheFor(config).set(cacheKey, response);
 				return text(
 					renderSearch(response),
-					{engines: response.engines, count: response.results.length, failures: response.failures},
+					{engines: response.engines, count: response.results.length, failures: response.failures, skipped: response.skipped},
 				);
 			} catch (error) {
 				return text(`web_search: ${(error as Error).message}`);

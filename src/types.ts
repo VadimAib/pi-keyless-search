@@ -6,6 +6,8 @@ export type FieldSpec = {
 	selector?: string;
 	/** HTML: attribute to read instead of the visible text (`href`, `src`, ...). */
 	attr?: string;
+	/** When true, a missing or empty field causes the item to be skipped and counted. */
+	required?: boolean;
 };
 
 export type EngineBase = {
@@ -26,6 +28,14 @@ export type EngineBase = {
 	timeoutMs?: number;
 	/** Present but off by default. */
 	disabled?: boolean;
+	/** Prepend to a relative `url` field. */
+	urlPrefix?: string;
+	/**
+	 * URL template built from item fields, e.g. `https://doi.org/{doi}`.
+	 * When set, the URL is rendered from the item instead of `urlPrefix + url field`.
+	 * Placeholders `{field}` are replaced with the item's top-level field value.
+	 */
+	urlTemplate?: string;
 	fields: {
 		title: FieldSpec;
 		url: FieldSpec;
@@ -73,4 +83,6 @@ export type SearchResponse = {
 	/** Every engine that contributed results, in the order they answered. */
 	engines: string[];
 	failures: EngineFailure[];
+	/** Items skipped because a required field was missing (summed across engines). */
+	skipped: number;
 };

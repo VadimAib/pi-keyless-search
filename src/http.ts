@@ -105,3 +105,14 @@ export function fillTemplate(
 		.replaceAll('{pageno}', String(values.pageno ?? 1))
 		.replaceAll('{lang}', values.lang ?? 'en');
 }
+
+/**
+ * Replace `{field}` placeholders in a template with top-level values from an
+ * item object. Missing or non-scalar fields become empty strings.
+ */
+export function fillItemTemplate(template: string, item: Record<string, unknown>): string {
+	return template.replaceAll(/\{([^}]+)\}/g, (_match, key) => {
+		const value = item[key];
+		return value === null || value === undefined ? '' : String(value);
+	});
+}

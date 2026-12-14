@@ -1,5 +1,5 @@
 import {load} from 'cheerio';
-import {fillTemplate, httpGet, HttpError} from './http.js';
+import {fillItemTemplate, fillTemplate, httpGet, HttpError} from './http.js';
 import type {FieldSpec, HtmlEngine, SearchResult} from './types.js';
 
 function readField(
@@ -24,12 +24,22 @@ function readField(
 	return text;
 }
 
+/** Build a result URL from the `url` field value. */
+function buildUrl(rawUrl: string | undefined, baseUrl: string): string | undefined {
+	if (!rawUrl) return undefined;
+	try {
+		return new URL(rawUrl, baseUrl).href;
+	} catch {
+		return rawUrl;
+	}
+}
+
 /** Run one HTML engine: fetch, check blocked/ready/empty, map the items. */
 export async function runHtmlEngine(
 	engine: HtmlEngine,
 	query: string,
 	options: {limit: number; signal?: AbortSignal},
-): Promise<SearchResult[]> {
+): Promise<{results: SearchResult[]; skipped: number}> {
 	const url = fillTemplate(engine.url, {query});
 	const body = engine.body ? fillTemplate(engine.body, {query}) : undefined;
 	const {text, url: finalUrl} = await httpGet(url, {
@@ -49,16 +59,25 @@ export async function runHtmlEngine(
 	}
 
 	if (engine.ready && !$(engine.ready).length) {
-		if (engine.empty && $(engine.empty).length) return [];
+		if (engine.empty && $(engine.empty).length) return {results: [], skipped: 0};
 		throw new HttpError('recipe', `${engine.name}: no element matches ready (${engine.ready})`);
 	}
 
 	const limit = Math.min(engine.limit ?? options.limit, options.limit);
 	const results: SearchResult[] = [];
+	let skipped = 0;
 	for (const item of $(engine.item).toArray()) {
 		const title = readField($, item, engine.fields.title, finalUrl);
-		const resultUrl = readField($, item, engine.fields.url, finalUrl);
-		if (!title || !resultUrl) continue;
+		if (!title) {
+			skipped++;
+			continue;
+		}
+		const rawUrl = readField($, item, engine.fields.url, finalUrl);
+		const resultUrl = buildUrl(rawUrl, finalUrl);
+		if (!resultUrl) {
+			skipped++;
+			continue;
+		}
 		const snippet = engine.fields.snippet
 			? readField($, item, engine.fields.snippet, finalUrl)
 			: undefined;
@@ -69,5 +88,5 @@ export async function runHtmlEngine(
 	if (results.length === 0) {
 		throw new HttpError('recipe', `${engine.name}: ready matched but no item had a title and a url`);
 	}
-	return results;
+	return {results, skipped};
 }

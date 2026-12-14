@@ -38,14 +38,12 @@ test('a POST engine sends the body and records the request', async () => {
 	});
 });
 
-test('an item without a url is skipped silently', async () => {
+test('an item without a url is skipped and counted', async () => {
 	const items = [{title: 'no url'}, {title: 'kept', url: 'https://example.com/kept'}];
 	await withServer({routes: {'/items.json': {body: JSON.stringify({items})}}}, async (server) => {
-		const results = await runJsonEngine(jsonEngine(server.base), 'linear b', {limit: 3});
-		assert.deepEqual(
-			results.map((result) => result.title),
-			['kept'],
-		);
+		const {results, skipped} = await runJsonEngine(jsonEngine(server.base), 'linear b', {limit: 3});
+		assert.deepEqual(results.map((result) => result.title), ['kept']);
+		assert.equal(skipped, 1);
 	});
 });
 
@@ -54,7 +52,7 @@ test('a url prefix is prepended to relative urls', async () => {
 	await withServer(
 		{routes: {'/items.json': {body: JSON.stringify({items})}}},
 		async (server) => {
-			const results = await runJsonEngine(
+			const {results} = await runJsonEngine(
 				jsonEngine(server.base, {urlPrefix: 'https://docs.example.com'}),
 				'linear b',
 				{limit: 3},
@@ -64,12 +62,36 @@ test('a url prefix is prepended to relative urls', async () => {
 	);
 });
 
+test('a urlTemplate renders from item fields and skips missing placeholders', async () => {
+	const items = [
+		{title: 'with doi', doi: '10.1234/x'},
+		{title: 'without doi'},
+	];
+	await withServer(
+		{routes: {'/items.json': {body: JSON.stringify({items})}}},
+		async (server) => {
+			const {results, skipped} = await runJsonEngine(
+				jsonEngine(server.base, {
+					urlTemplate: 'https://doi.org/{doi}',
+					fields: {title: {path: 'title'}, url: {path: 'doi', required: true}},
+				}),
+				'linear b',
+				{limit: 3},
+			);
+			assert.deepEqual(results.map((result) => [result.title, result.url]), [
+				['with doi', 'https://doi.org/10.1234/x'],
+			]);
+			assert.equal(skipped, 1);
+		},
+	);
+});
+
 test('a results path walks into nested objects', async () => {
 	const payload = {message: {items: [{title: 'nested', url: 'https://example.com/nested'}]}};
 	await withServer(
 		{routes: {'/items.json': {body: JSON.stringify(payload)}}},
 		async (server) => {
-			const results = await runJsonEngine(
+			const {results} = await runJsonEngine(
 				jsonEngine(server.base, {results: 'message/items'}),
 				'linear b',
 				{limit: 3},

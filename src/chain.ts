@@ -1,7 +1,7 @@
 import {runHtmlEngine} from './engine-html.js';
 import {runJsonEngine} from './engine-json.js';
 import {HttpError} from './http.js';
-import type {Engine, EngineFailure, SearchResult, SearchResponse} from './types.js';
+import type {Engine, EngineFailure, SearchResponse} from './types.js';
 
 export type SearchOptions = {
 	/** Restrict the chain to one category (`web`, `academic`, `code`, ...). */
@@ -20,6 +20,11 @@ export type SearchOptions = {
 
 /** How many fan-out engines may be in flight at once. */
 export const FAN_OUT_CONCURRENCY = 3;
+
+type EngineAnswer = {
+	results: {title: string; url: string; snippet?: string}[];
+	skipped: number;
+};
 
 function run(engine: Engine, query: string, limit: number, signal?: AbortSignal) {
 	return engine.kind === 'json'
@@ -62,15 +67,18 @@ async function searchFirst(
 	signal: AbortSignal | undefined,
 ): Promise<SearchResponse> {
 	const failures: EngineFailure[] = [];
+	let skipped = 0;
 	for (const engine of chain) {
 		signal?.throwIfAborted();
 		try {
-			const results = await run(engine, query, limit, signal);
-			if (results.length > 0) {
+			const answer = await run(engine, query, limit, signal);
+			skipped += answer.skipped;
+			if (answer.results.length > 0) {
 				return {
-					results: results.map((result) => ({...result, engine: engine.name})),
+					results: answer.results.map((result) => ({...result, engine: engine.name})),
 					engines: [engine.name],
 					failures,
+					skipped,
 				};
 			}
 			failures.push({engine: engine.name, reason: 'no results'});
@@ -90,8 +98,9 @@ async function searchAll(
 	limit: number,
 	signal: AbortSignal | undefined,
 ): Promise<SearchResponse> {
-	const answers: (SearchResult[] | undefined)[] = new Array(chain.length);
+	const answers: (EngineAnswer | undefined)[] = new Array(chain.length);
 	const failures: EngineFailure[] = [];
+	let skipped = 0;
 	let next = 0;
 
 	const worker = async () => {
@@ -99,7 +108,9 @@ async function searchAll(
 			const index = next++;
 			const engine = chain[index];
 			try {
-				answers[index] = await run(engine, query, limit, signal);
+				const answer = await run(engine, query, limit, signal);
+				answers[index] = answer;
+				skipped += answer.skipped;
 			} catch (error) {
 				failures.push({engine: engine.name, reason: failureReason(engine, error)});
 			}
@@ -110,12 +121,14 @@ async function searchAll(
 		Array.from({length: Math.min(FAN_OUT_CONCURRENCY, chain.length)}, () => worker()),
 	);
 
-	const contributing = chain.filter((engine, index) => (answers[index]?.length ?? 0) > 0);
+	const contributing = chain.filter(
+		(engine, index) => (answers[index]?.results.length ?? 0) > 0,
+	);
 	// An engine that answered with nothing is a failure too: the caller asked
 	// for results. (Errored engines already have a failure entry.)
 	for (let index = 0; index < chain.length; index++) {
 		const answer = answers[index];
-		if (answer !== undefined && answer.length === 0) {
+		if (answer !== undefined && answer.results.length === 0) {
 			failures.push({engine: chain[index].name, reason: 'no results'});
 		}
 	}
@@ -129,6 +142,7 @@ async function searchAll(
 		results: mergeRoundRobin(chain, answers, limit),
 		engines: contributing.map((engine) => engine.name),
 		failures,
+		skipped,
 	};
 }
 
@@ -139,15 +153,15 @@ async function searchAll(
  */
 function mergeRoundRobin(
 	chain: Engine[],
-	answers: (SearchResult[] | undefined)[],
+	answers: (EngineAnswer | undefined)[],
 	limit: number,
-): SearchResult[] {
+): {title: string; url: string; snippet?: string; engine: string}[] {
 	const seen = new Set<string>();
-	const merged: SearchResult[] = [];
+	const merged: {title: string; url: string; snippet?: string; engine: string}[] = [];
 	for (let rank = 0; ; rank++) {
 		let took = false;
 		for (let index = 0; index < chain.length; index++) {
-			const result = answers[index]?.[rank];
+			const result = answers[index]?.results?.[rank];
 			if (!result) continue;
 			const key = normalizeUrl(result.url);
 			if (seen.has(key)) continue;

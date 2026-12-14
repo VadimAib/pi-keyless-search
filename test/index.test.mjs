@@ -103,3 +103,18 @@ test('a different limit is a different cache entry', async () => {
 	});
 	delete process.env.PI_WEBSEARCH_CONFIG;
 });
+
+test('skipped items are reported in web_search details', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: [
+		{title: 'has url', url: 'https://example.com/has-url'},
+		{title: 'no url'},
+	]})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		const result = await webSearch.execute('1', {query: 'skipped query', engines: ['fixture']});
+		assert.equal(result.details.count, 1);
+		assert.equal(result.details.skipped, 1);
+		assert.match(result.content[0].text, /has url/);
+	});
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});
