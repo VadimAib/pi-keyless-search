@@ -38,6 +38,12 @@ const SEARCH_PARAMETERS = {
 			description: 'Explicit engine names, in order; overrides category',
 		},
 		limit: {type: 'number', description: 'Maximum results (default 10)'},
+		mode: {
+			type: 'string',
+			enum: ['all', 'first'],
+			description:
+				'"all" (default for a category) queries every enabled engine and merges; "first" (default for an explicit engine list) stops at the first answer',
+		},
 	},
 	required: ['query'],
 } as const;
@@ -70,20 +76,22 @@ export default function (pi: ExtensionAPI) {
 				? params.engines.map(String)
 				: config.engines;
 			const limit = typeof params.limit === 'number' ? params.limit : config.limit;
+			const mode = params.mode === 'all' || params.mode === 'first' ? params.mode : undefined;
 
 			try {
 				const response = await search(loadEngines(config), query, {
 					category,
 					engines,
 					limit,
+					mode,
 					signal,
 				});
 				const lines = response.results.map(
 					(result, index) =>
-						`${index + 1}. ${result.title}\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
+						`${index + 1}. ${result.title} [${result.engine}]\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
 				);
 				const failed = response.failures.length
-					? `\n\n(failed first: ${response.failures.map((failure) => `${failure.engine}: ${failure.reason}`).join('; ')})`
+					? `\n\n(failed: ${response.failures.map((failure) => `${failure.engine}: ${failure.reason}`).join('; ')})`
 					: '';
 				return text(
 					`${lines.join('\n\n')}${failed}`,

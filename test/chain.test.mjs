@@ -108,6 +108,110 @@ test('an explicit engine list keeps the caller order', async () => {
 	);
 });
 
+test('a category search queries every engine and merges round-robin', async () => {
+	const json = (items) => ({body: JSON.stringify({items}), headers: {'content-type': 'application/json'}});
+	await withServer(
+		{routes: {'/a.json': json([{title: 'a1', url: 'https://example.com/a1'}, {title: 'a2', url: 'https://example.com/a2'}]), '/b.json': json([{title: 'b1', url: 'https://example.com/b1'}])}},
+		async (server) => {
+			const a = engine(server.base, {name: 'a', url: `${server.base}/a.json?q={query}`});
+			const b = engine(server.base, {name: 'b', url: `${server.base}/b.json?q={query}`});
+
+			const response = await search([a, b], 'linear b', {limit: 10, category: 'web'});
+
+			assert.deepEqual(response.engines, ['a', 'b']);
+			assert.deepEqual(
+				response.results.map((result) => [result.title, result.engine]),
+				[
+					['a1', 'a'],
+					['b1', 'b'],
+					['a2', 'a'],
+				],
+			);
+		},
+	);
+});
+
+test('a duplicate URL is kept once, at its first position', async () => {
+	const json = (items) => ({body: JSON.stringify({items}), headers: {'content-type': 'application/json'}});
+	await withServer(
+		{routes: {
+			'/a.json': json([{title: 'x1', url: 'https://Example.com/x1'}, {title: 'x2a', url: 'https://example.com/x2/'}]),
+			'/b.json': json([{title: 'x2b', url: 'https://example.com/x2'}, {title: 'x3', url: 'https://example.com/x3#top'}]),
+		}},
+		async (server) => {
+			const a = engine(server.base, {name: 'a', url: `${server.base}/a.json?q={query}`});
+			const b = engine(server.base, {name: 'b', url: `${server.base}/b.json?q={query}`});
+
+			const response = await search([a, b], 'linear b', {limit: 10, category: 'web'});
+
+			assert.deepEqual(
+				response.results.map((result) => [result.title, result.engine]),
+				[
+					['x1', 'a'],
+					['x2b', 'b'],
+					['x3', 'b'],
+				],
+			);
+			assert.deepEqual(response.failures, []);
+		},
+	);
+});
+
+test('fan-out never runs more than three engines at once', async () => {
+	let inFlight = 0;
+	let maxInFlight = 0;
+	const slow = () => {
+		inFlight++;
+		maxInFlight = Math.max(maxInFlight, inFlight);
+		return new Promise((resolve) =>
+			setTimeout(() => {
+				inFlight--;
+				resolve({body: JSON.stringify({items: []}), headers: {'content-type': 'application/json'}});
+			}, 300),
+		);
+	};
+
+	const routes = {};
+	for (let index = 1; index <= 5; index++) routes[`/s${index}.json`] = slow;
+
+	await withServer({routes}, async (server) => {
+		const slowEngines = Array.from({length: 5}, (_, index) =>
+			engine(server.base, {name: `s${index + 1}`, url: `${server.base}/s${index + 1}.json?q={query}`}),
+		);
+
+		await assert.rejects(
+			() => search(slowEngines, 'linear b', {limit: 3, category: 'web'}),
+			/failed/,
+		);
+		assert.ok(maxInFlight >= 3, `expected at least 3 in flight, saw ${maxInFlight}`);
+		assert.ok(maxInFlight <= 3, `expected at most 3 in flight, saw ${maxInFlight}`);
+	});
+});
+
+test('an explicit engine list with mode all merges in caller order', async () => {
+	const json = (items) => ({body: JSON.stringify({items}), headers: {'content-type': 'application/json'}});
+	await withServer(
+		{routes: {
+			'/a.json': json([{title: 'a1', url: 'https://example.com/a1'}]),
+			'/b.json': json([{title: 'b1', url: 'https://example.com/b1'}]),
+		}},
+		async (server) => {
+			const a = engine(server.base, {name: 'a', url: `${server.base}/a.json?q={query}`});
+			const b = engine(server.base, {name: 'b', url: `${server.base}/b.json?q={query}`});
+
+			const response = await search([b, a], 'linear b', {limit: 10, engines: ['b', 'a'], mode: 'all'});
+
+			assert.deepEqual(
+				response.results.map((result) => [result.title, result.engine]),
+				[
+					['b1', 'b'],
+					['a1', 'a'],
+				],
+			);
+		},
+	);
+});
+
 test('every engine failed: each failure is named in the error', async () => {
 	await withServer(
 		{

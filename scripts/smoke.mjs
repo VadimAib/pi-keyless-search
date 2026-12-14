@@ -27,12 +27,12 @@ for (const testCase of cases) {
 	const label = testCase.engines ? `engines=${testCase.engines.join(',')}` : `category=${testCase.category}`;
 	try {
 		const response = await search(engines, testCase.query, {limit: 3, ...testCase});
-		console.log(`\n${label} -> ${response.engine}: ${response.results.length} results`);
+		console.log(`\n${label} -> ${response.engines.join(', ')}: ${response.results.length} results`);
 		for (const result of response.results) {
 			console.log(`  - ${result.title.slice(0, 65)} | ${result.url.slice(0, 65)}`);
 		}
 		if (response.failures.length) {
-			console.log(`  failed first: ${response.failures.map((f) => `${f.engine}: ${f.reason}`).join('; ')}`);
+			console.log(`  failed: ${response.failures.map((f) => `${f.engine}: ${f.reason}`).join('; ')}`);
 		}
 	} catch (error) {
 		console.log(`\n${label} -> ERROR: ${error.message}`);
