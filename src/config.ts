@@ -33,8 +33,29 @@ export const DEFAULTS: Config = {
 	cacheMax: 100,
 };
 
-export function configPath(): string {
-	return process.env.PI_WEBSEARCH_CONFIG ?? join(homedir(), '.config', 'pi-websearch', 'config.json');
+/**
+ * Resolve the config file path.
+ *
+ * Precedence:
+ * 1. `PI_WEBSEARCH_CONFIG` env var (override for tests and deployments).
+ * 2. Windows: `%APPDATA%\pi-websearch\config.json` (falls back to `%LOCALAPPDATA%`,
+ *    then the user profile home directory).
+ * 3. Other platforms: `~/.config/pi-websearch/config.json`.
+ *
+ * `platform` and `env` are injected for testing; they default to the real process.
+ */
+export function configPath(options: {
+	platform?: string;
+	env?: Record<string, string>;
+} = {}): string {
+	const {platform = process.platform, env = process.env} = options;
+	if (env.PI_WEBSEARCH_CONFIG) return env.PI_WEBSEARCH_CONFIG;
+	if (platform === 'win32') {
+		const appData = env.APPDATA;
+		if (appData) return join(appData, 'pi-websearch', 'config.json');
+		return join(env.LOCALAPPDATA ?? homedir(), 'pi-websearch', 'config.json');
+	}
+	return join(homedir(), '.config', 'pi-websearch', 'config.json');
 }
 
 export function loadConfig(): Config {

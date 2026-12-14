@@ -4,7 +4,7 @@ import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {loadConfig} from '../dist/config.js';
+import {loadConfig, configPath} from '../dist/config.js';
 
 function withConfigJson(value, fn) {
 	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-config-'));
@@ -71,4 +71,35 @@ test('corrupt JSON is a named error', () => {
 	withConfigJson('{nope', (path) => {
 		assert.throws(() => loadConfig(), (error) => error.message.includes('cannot read') && error.message.includes(path));
 	});
+});
+
+test('default config path on non-Windows uses .config', () => {
+	const path = configPath({platform: 'linux', env: {}});
+	assert.match(path, /\.config[\\/]pi-websearch[\\/]config\.json$/);
+});
+
+test('default config path on macOS uses .config', () => {
+	const path = configPath({platform: 'darwin', env: {}});
+	assert.match(path, /\.config[\\/]pi-websearch[\\/]config\.json$/);
+});
+
+test('Windows config path uses APPDATA when set', () => {
+	const path = configPath({platform: 'win32', env: {APPDATA: 'C:\\Users\\user\\AppData\\Roaming'}});
+	assert.equal(path, 'C:\\Users\\user\\AppData\\Roaming\\pi-websearch\\config.json');
+});
+
+test('Windows config path falls back to LOCALAPPDATA when APPDATA is missing', () => {
+	const path = configPath({platform: 'win32', env: {LOCALAPPDATA: 'C:\\Users\\user\\AppData\\Local'}});
+	assert.equal(path, 'C:\\Users\\user\\AppData\\Local\\pi-websearch\\config.json');
+});
+
+test('Windows config path falls back to homedir when neither APPDATA nor LOCALAPPDATA is set', () => {
+	const path = configPath({platform: 'win32', env: {}});
+	assert.match(path, /pi-websearch[\\/]config\.json$/);
+	assert.ok(!path.includes('.config'));
+});
+
+test('PI_WEBSEARCH_CONFIG overrides platform default', () => {
+	const path = configPath({platform: 'win32', env: {PI_WEBSEARCH_CONFIG: 'C:\\custom\\config.json'}});
+	assert.equal(path, 'C:\\custom\\config.json');
 });
