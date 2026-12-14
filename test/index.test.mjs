@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import {mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {test} from 'node:test';
+import ext from '../dist/index.js';
+import {withServer} from './helpers/server.mjs';
+
+const FIXTURE_ITEMS = [
+	{title: 'First <b>hit</b>', url: 'https://example.com/first', snippet: 'A & B'},
+	{title: 'Second hit', url: 'https://example.com/second'},
+];
+
+/**
+ * Point the extension at a fixture server through the real config and
+ * recipe-catalog mechanism: a temp config names a temp recipe directory, and
+ * the recipe's URL points at the local server.
+ */
+async function toolAgainst(base) {
+	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-test-'));
+	const recipeDir = join(dir, 'recipes');
+	const configDir = join(dir, 'config');
+	writeFileSync(join(dir, 'fixture.json'), JSON.stringify({
+		name: 'fixture',
+		category: 'web',
+		kind: 'json',
+		url: `${base}/items.json?q={query}`,
+		results: 'items',
+		fields: {
+			title: {path: 'title'},
+			url: {path: 'url'},
+			snippet: {path: 'snippet'},
+		},
+	}));
+	// A recipe catalogue is a directory of .json recipes.
+	const fs = await import('node:fs');
+	fs.mkdirSync(recipeDir);
+	fs.mkdirSync(configDir);
+	fs.copyFileSync(join(dir, 'fixture.json'), join(recipeDir, 'fixture.json'));
+	const configPath = join(configDir, 'config.json');
+	writeFileSync(configPath, JSON.stringify({recipes: [recipeDir], limit: 2}));
+	process.env.PI_WEBSEARCH_CONFIG = configPath;
+
+	const tools = [];
+	ext({registerTool: (definition) => tools.push(definition)});
+	return {webSearch: tools.find((tool) => tool.name === 'web_search')};
+}
+
+test('a repeated query is answered from the cache, not the network', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: FIXTURE_ITEMS})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		const first = await webSearch.execute('1', {query: 'linear b', engines: ['fixture']});
+		assert.equal(first.details.cached, undefined);
+		assert.equal(first.details.count, 2);
+		assert.equal(first.details.engines[0], 'fixture');
+		assert.match(first.content[0].text, /First hit/);
+		const hits = server.requests.length;
+		assert.equal(hits, 1);
+
+		const second = await webSearch.execute('2', {query: 'linear b', engines: ['fixture']});
+		assert.equal(second.details.cached, true);
+		assert.equal(server.requests.length, hits); // no second network hit
+	});
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});
+
+test('a different limit is a different cache entry', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: FIXTURE_ITEMS})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		await webSearch.execute('1', {query: 'linear b', engines: ['fixture'], limit: 2});
+		const hits = server.requests.length;
+		const third = await webSearch.execute('2', {query: 'linear b', engines: ['fixture'], limit: 1});
+		assert.equal(third.details.cached, undefined);
+		assert.equal(third.details.count, 1);
+		assert.equal(server.requests.length, hits + 1);
+	});
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});

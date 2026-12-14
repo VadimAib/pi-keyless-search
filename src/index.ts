@@ -1,7 +1,9 @@
+import {SearchCache} from './cache.js';
 import {search} from './chain.js';
 import {loadConfig} from './config.js';
 import {fetchPage} from './fetch.js';
 import {loadEngines} from './recipes.js';
+import type {SearchResponse} from './types.js';
 
 /**
  * The slice of pi's extension API this extension uses. Declared locally so the
@@ -60,6 +62,20 @@ function text(value: string, details?: Record<string, unknown>) {
 	return {content: [{type: 'text' as const, text: value}], ...(details ? {details} : {})};
 }
 
+/** Session-local: one cache for the whole extension process. */
+const cache = new SearchCache();
+
+function renderSearch(response: SearchResponse): string {
+	const lines = response.results.map(
+		(result, index) =>
+			`${index + 1}. ${result.title} [${result.engine}]\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
+	);
+	const failed = response.failures.length
+		? `\n\n(failed: ${response.failures.map((failure) => `${failure.engine}: ${failure.reason}`).join('; ')})`
+		: '';
+	return `${lines.join('\n\n')}${failed}`;
+}
+
 export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: 'web_search',
@@ -78,6 +94,17 @@ export default function (pi: ExtensionAPI) {
 			const limit = typeof params.limit === 'number' ? params.limit : config.limit;
 			const mode = params.mode === 'all' || params.mode === 'first' ? params.mode : undefined;
 
+			const cacheKey = SearchCache.key(query, category, engines, limit, mode);
+			const cached = cache.get(cacheKey);
+			if (cached) {
+				return text(renderSearch(cached), {
+					cached: true,
+					engines: cached.engines,
+					count: cached.results.length,
+					failures: cached.failures,
+				});
+			}
+
 			try {
 				const response = await search(loadEngines(config), query, {
 					category,
@@ -86,15 +113,9 @@ export default function (pi: ExtensionAPI) {
 					mode,
 					signal,
 				});
-				const lines = response.results.map(
-					(result, index) =>
-						`${index + 1}. ${result.title} [${result.engine}]\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
-				);
-				const failed = response.failures.length
-					? `\n\n(failed: ${response.failures.map((failure) => `${failure.engine}: ${failure.reason}`).join('; ')})`
-					: '';
+				cache.set(cacheKey, response);
 				return text(
-					`${lines.join('\n\n')}${failed}`,
+					renderSearch(response),
 					{engines: response.engines, count: response.results.length, failures: response.failures},
 				);
 			} catch (error) {
