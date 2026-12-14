@@ -62,6 +62,52 @@ test('a broken engine is recorded, the next one answers', async () => {
 	});
 });
 
+test('category engines run by order, not by name', async () => {
+	await withServer(
+		{routes: {'/empty.json': {body: JSON.stringify({items: []})}}},
+		async (server) => {
+			const late = engine(server.base, {name: 'alpha', order: 200, category: 'code'});
+			const early = engine(server.base, {
+				name: 'zeta',
+				order: 10,
+				category: 'code',
+				url: `${server.base}/empty.json?q={query}`,
+			});
+
+			const response = await search([late, early], 'linear b', {limit: 3, category: 'code'});
+
+			assert.deepEqual(response.engines, ['alpha']);
+			assert.equal(response.failures.length, 1);
+			assert.equal(response.failures[0].engine, 'zeta');
+			assert.equal(response.failures[0].reason, 'no results');
+		},
+	);
+});
+
+test('an explicit engine list keeps the caller order', async () => {
+	await withServer(
+		{routes: {'/empty.json': {body: JSON.stringify({items: []})}}},
+		async (server) => {
+			const late = engine(server.base, {name: 'alpha', order: 200, category: 'code'});
+			const early = engine(server.base, {
+				name: 'zeta',
+				order: 10,
+				category: 'code',
+				url: `${server.base}/empty.json?q={query}`,
+			});
+
+			const response = await search(
+				[late, early],
+				'linear b',
+				{limit: 3, category: 'code', engines: ['alpha', 'zeta']},
+			);
+
+			assert.deepEqual(response.engines, ['alpha']);
+			assert.equal(response.failures.length, 0);
+		},
+	);
+});
+
 test('every engine failed: each failure is named in the error', async () => {
 	await withServer(
 		{

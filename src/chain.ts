@@ -34,10 +34,11 @@ export async function search(
 		? options.engines
 				.map((name) => engines.find((engine) => engine.name === name))
 				.filter((engine): engine is Engine => engine !== undefined)
-		: engines.filter(
-				(engine) =>
-					!engine.disabled && (!options.category || engine.category === options.category),
-			);
+		: engines
+				.filter((engine) => !engine.disabled && (!options.category || engine.category === options.category))
+				// An explicit list keeps the caller's order; a category runs its
+				// engines by `order` (default 100), ties broken by name.
+				.sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.name.localeCompare(b.name));
 
 	if (chain.length === 0) {
 		throw new Error(

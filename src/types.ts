@@ -12,6 +12,8 @@ export type EngineBase = {
 	name: string;
 	/** `web`, `academic`, `code`, `reference`, `news`, `media`. */
 	category: string;
+	/** Try-before position inside a category; default 100, ties broken by name. */
+	order?: number;
 	/** URL template; `{query}` is replaced by the URL-encoded query. */
 	url: string;
 	method?: 'GET' | 'POST';
