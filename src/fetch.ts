@@ -60,12 +60,14 @@ export function htmlToText(html: string): {title: string; text: string} {
 	};
 }
 
-/** Fetch a page and return its readable text, with a size cap and an SSRF guard. */
+/** Fetch a page and return its readable text, with a size cap and an SSRF guard.
+ * `allowPrivate` skips the private-host guard; it is a test seam and is never
+ * exposed to the model. */
 export async function fetchPage(
 	raw: string,
-	options: {timeoutMs?: number; signal?: AbortSignal} = {},
+	options: {timeoutMs?: number; signal?: AbortSignal; allowPrivate?: boolean} = {},
 ): Promise<Page> {
-	const url = assertPublicUrl(raw);
+	const url = options.allowPrivate ? new URL(raw) : assertPublicUrl(raw);
 	const {text: html, url: finalUrl} = await httpGet(url.href, {
 		timeoutMs: options.timeoutMs,
 		signal: options.signal,
