@@ -1,6 +1,7 @@
 import {runHtmlEngine} from './engine-html.js';
 import {runJsonEngine} from './engine-json.js';
 import {HttpError} from './http.js';
+import {pacer} from './pace.js';
 import type {Engine, EngineFailure, SearchResponse} from './types.js';
 
 export type SearchOptions = {
@@ -26,10 +27,23 @@ type EngineAnswer = {
 	skipped: number;
 };
 
-function run(engine: Engine, query: string, limit: number, signal?: AbortSignal) {
-	return engine.kind === 'json'
-		? runJsonEngine(engine, query, {limit, signal})
-		: runHtmlEngine(engine, query, {limit, signal});
+/**
+ * Run one engine, after the pacer allows it. A blocked answer that names a
+ * retry delay parks the engine for that long, so the next call fails fast
+ * instead of spending another request on the same quota.
+ */
+async function run(engine: Engine, query: string, limit: number, signal?: AbortSignal) {
+	await pacer.wait(engine.name, engine.minIntervalMs ?? 0, signal);
+	try {
+		return await (engine.kind === 'json'
+			? runJsonEngine(engine, query, {limit, signal})
+			: runHtmlEngine(engine, query, {limit, signal}));
+	} catch (error) {
+		if (error instanceof HttpError && error.kind === 'blocked' && error.retryAfterMs) {
+			pacer.cooldown(engine.name, error.retryAfterMs);
+		}
+		throw error;
+	}
 }
 
 function failureReason(engine: Engine, error: unknown): string {

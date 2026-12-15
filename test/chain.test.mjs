@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {search} from '../dist/chain.js';
+import {pacer} from '../dist/pace.js';
 import {withServer} from './helpers/server.mjs';
 
 /** A JSON engine pointed at the local fixture server. */
@@ -264,6 +265,32 @@ test('every engine failed: each failure is named in the error', async () => {
 					/\bbroken \(/.test(error.message) &&
 					/\bempty \(no results\)/.test(error.message),
 			);
+		},
+	);
+});
+
+test('minIntervalMs spaces repeated calls to the same engine', async () => {
+	pacer.reset();
+	await withServer({}, async (server) => {
+		const paced = engine(server.base, {minIntervalMs: 60});
+		const started = Date.now();
+		await search([paced], 'first', {limit: 1});
+		await search([paced], 'second', {limit: 1});
+		assert.ok(Date.now() - started >= 55, `waited ${Date.now() - started} ms`);
+		assert.equal(server.requests.length, 2);
+	});
+});
+
+test('a 429 with Retry-After parks the engine for the next call', async () => {
+	pacer.reset();
+	await withServer(
+		{routes: {'/items.json': {status: 429, headers: {'retry-after': '60'}}}},
+		async (server) => {
+			const limited = engine(server.base);
+			await assert.rejects(() => search([limited], 'first', {limit: 1}), /blocked: HTTP 429/);
+			const hits = server.requests.length;
+			await assert.rejects(() => search([limited], 'second', {limit: 1}), /rate limited/);
+			assert.equal(server.requests.length, hits); // no second request spent
 		},
 	);
 });

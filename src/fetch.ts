@@ -1,18 +1,22 @@
-import {httpGet} from './http.js';
+import {isIP} from 'node:net';
+import {httpGet, isPrivateAddress} from './http.js';
+import {pdfToText} from './pdf.js';
 
 export type Page = {
 	url: string;
 	title: string;
 	text: string;
 	truncated: boolean;
+	contentType: string;
+	/** How the body was read: HTML, plain text (incl. JSON/XML), or PDF. */
+	kind: 'html' | 'text' | 'pdf';
 };
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_CHARS = 30_000;
 
 /** Hosts that must never be fetched: loopback, private ranges, link-local, `.local`. */
-const PRIVATE_HOST = /^(localhost|127\.|0\.0\.0\.0|\[?::1\]?|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/i;
-const PRIVATE_SUFFIX = /\.(local|internal|localhost)$/i;
+const PRIVATE_NAME = /^(localhost|.*\.(local|internal|localhost))$/i;
 
 export function assertPublicUrl(raw: string): URL {
 	let url: URL;
@@ -24,7 +28,8 @@ export function assertPublicUrl(raw: string): URL {
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
 		throw new Error(`only http and https are fetched, not ${url.protocol}`);
 	}
-	if (PRIVATE_HOST.test(url.hostname) || PRIVATE_SUFFIX.test(url.hostname)) {
+	const host = url.hostname.replace(/^\[|\]$/g, '');
+	if ((isIP(host) !== 0 && isPrivateAddress(host)) || PRIVATE_NAME.test(host)) {
 		throw new Error(`refusing to fetch a private host: ${url.hostname}`);
 	}
 	return url;
@@ -88,6 +93,67 @@ function decodeHtml(bytes: Buffer, contentType: string): string {
 	return new TextDecoder('utf-8').decode(bytes);
 }
 
+/** Decode a text body: the header charset, else UTF-8. */
+function decodeText(bytes: Buffer, contentType: string): string {
+	const label = /charset=\s*["']?([a-z0-9.-]+)/i.exec(contentType)?.[1]?.toLowerCase();
+	if (label && label !== 'utf-8') {
+		try {
+			return new TextDecoder(label).decode(bytes);
+		} catch {
+			// Unknown label: fall through to UTF-8.
+		}
+	}
+	return new TextDecoder('utf-8').decode(bytes);
+}
+
+const HTML_TYPES = new Set(['text/html', 'application/xhtml+xml']);
+const TEXT_TYPES = new Set([
+	'application/json',
+	'application/xml',
+	'application/rss+xml',
+	'application/atom+xml',
+	'application/ld+json',
+	'application/javascript',
+	'application/x-javascript',
+	'application/x-ndjson',
+	'application/yaml',
+	'application/x-yaml',
+]);
+
+function mediaType(contentType: string): string {
+	return contentType.split(';')[0].trim().toLowerCase();
+}
+
+/** Decide how to read the body. The magic bytes win over a wrong header. */
+function classify(contentType: string, bytes: Buffer): Page['kind'] | 'binary' {
+	if (bytes.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
+	const type = mediaType(contentType);
+	if (HTML_TYPES.has(type)) return 'html';
+	if (type === 'application/pdf') return 'pdf';
+	if (type.startsWith('text/') || TEXT_TYPES.has(type) || type.endsWith('+json') || type.endsWith('+xml')) {
+		return 'text';
+	}
+	if (!type || type === 'application/octet-stream' || type === 'binary/octet-stream') {
+		const head = bytes.subarray(0, 1024).toString('latin1');
+		if (/^\s*(<!doctype html|<html)/i.test(head)) return 'html';
+		if (!head.includes('\u0000')) return 'text';
+	}
+	return 'binary';
+}
+
+/** A readable title for a body that has none of its own. */
+function titleFromUrl(url: URL): string {
+	const last = url.pathname.split('/').filter(Boolean).pop();
+	if (last) {
+		try {
+			return decodeURIComponent(last);
+		} catch {
+			return last;
+		}
+	}
+	return url.hostname;
+}
+
 /** Fetch a page and return its readable text, with a size cap and an SSRF guard.
  * `allowPrivate` skips the private-host guard; it is a test seam and is never
  * exposed to the model. */
@@ -99,24 +165,48 @@ export async function fetchPage(
 	const result = await httpGet(url.href, {
 		timeoutMs: options.timeoutMs,
 		signal: options.signal,
+		maxBytes: MAX_BYTES,
+		// The guard checks the address at connect time, so a redirect to a
+		// public name that resolves to a private address is refused too. The
+		// test seam excuses the original loopback host only.
+		allowPrivate: options.allowPrivate ? url.hostname : false,
+		guardUrl: (hop) => {
+			if (!options.allowPrivate || hop.hostname !== url.hostname) assertPublicUrl(hop.href);
+		},
 	});
-	// The guard checked the URL the caller typed; a redirect can land on a
-	// private host, so the final URL is re-checked. `allowPrivate` excuses
-	// reaching the original (loopback test) host, but a redirect to another
-	// host is re-checked even then: that is the SSRF vector the guard exists
-	// for, and it stays refused.
-	const hostChanged = new URL(result.url).hostname !== url.hostname;
-	if (!options.allowPrivate || hostChanged) assertPublicUrl(result.url);
-	const html = decodeHtml(result.bytes, result.contentType);
-	if (result.bytes.length > MAX_BYTES) {
-		throw new Error(`the page is larger than ${MAX_BYTES} bytes`);
+
+	const kind = classify(result.contentType, result.bytes);
+	if (kind === 'binary') {
+		const type = mediaType(result.contentType) || 'this content';
+		throw new Error(`cannot read ${type} as text; web_fetch handles HTML, text, JSON and PDF`);
 	}
-	const {title, text} = htmlToText(html);
+
+	let title: string;
+	let text: string;
+	if (kind === 'html') {
+		const parsed = htmlToText(decodeHtml(result.bytes, result.contentType));
+		title = parsed.title;
+		text = parsed.text;
+	} else if (kind === 'pdf') {
+		title = titleFromUrl(new URL(result.url));
+		text = pdfToText(result.bytes);
+		if (!text) {
+			throw new Error(
+				'the PDF has no extractable text (a scanned image, or a font encoding this extractor cannot decode)',
+			);
+		}
+	} else {
+		title = titleFromUrl(new URL(result.url));
+		text = decodeText(result.bytes, result.contentType).trim();
+	}
+
 	const truncated = text.length > MAX_CHARS;
 	return {
 		url: result.url,
 		title: title || result.url,
 		text: truncated ? `${text.slice(0, MAX_CHARS)}\n\n[truncated]` : text,
 		truncated,
+		contentType: result.contentType,
+		kind,
 	};
 }

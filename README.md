@@ -55,18 +55,34 @@ in-memory cache (TTL 5 minutes, 100 entries) without touching the network, so
 iterating on a question does not re-spend per-IP quotas (Mwmbl 1000/month,
 GitHub 10/minute). A cache hit returns the stored answer with `cached: true`.
 
+**Pacing.** A recipe can set `minIntervalMs` to space requests to that engine;
+the pacer is session-wide and shared by concurrent searches. GitHub is paced at
+6 s (10/minute), Crossref and Mwmbl at 1 s. A blocked answer that carries
+`Retry-After` or `X-RateLimit-Reset` parks the engine for that long, and a wait
+longer than 10 s fails fast with a `rate limited` failure instead of hanging the
+call. Pacing regulates frequency, not a monthly quota: Mwmbl's 1000/month still
+relies on the cache.
+
 ### `web_fetch`
 
 | Param | Meaning |
 |---|---|
 | `url` | The page to fetch. |
 
-Returns the page title and readable text. The charset is read from the
-`Content-Type` header or the document's `<meta>` tag, so non-UTF-8 pages (e.g.
-Windows-1251 Russian, GBK Chinese) decode correctly. Responses are capped at
-5 MB and 30 000 characters. Private hosts (loopback, `10/8`, `192.168/16`,
-link-local, `.local`) are refused, and a redirect that lands on a different
-private host is re-checked and refused.
+Returns the page title and readable text. The body is read by content type:
+HTML is stripped to text, plain text / Markdown / JSON / XML are returned as-is,
+and PDFs are text-extracted (content streams are inflated and the text operators
+read; a scanned PDF, or one whose fonts use an encoding the extractor cannot
+decode, returns a clear error instead of noise). Other binary types are refused
+with the type named. The charset is read from the `Content-Type` header or the
+document's `<meta>` tag, so non-UTF-8 pages (e.g. Windows-1251 Russian, GBK
+Chinese) decode correctly. Responses are capped at 5 MB and 30 000 characters.
+
+Private hosts (loopback, `10/8`, `192.168/16`, link-local, `.local`) are refused.
+The check runs inside the DNS lookup, so the address that is validated is the
+address the socket connects to: a redirect, or a name that changes its answer
+between check and connect (DNS rebinding), cannot reach a private address. The
+original URL and every redirect hop are also checked by name.
 
 ## Built-in engines
 
@@ -134,7 +150,8 @@ Drop a JSON recipe in a directory named by `config.recipes`, or in
   },
   "limit": 10,
   "timeoutMs": 15000,
-  "order": 50
+  "order": 50,
+  "minIntervalMs": 1000
 }
 ```
 
@@ -142,6 +159,11 @@ Drop a JSON recipe in a directory named by `config.recipes`, or in
 `fields` use `selector` (and optionally `attr`, e.g. `href`), and optional
 `ready` / `empty` / `blocked` selectors mark rendered, no-results, and
 challenge pages. See `src/types.ts` for the full field set.
+
+`minIntervalMs` spaces requests to one engine (session-wide). Set it to the
+engine's published rate: GitHub 10/minute is `6000`, Crossref 1/second is
+`1000`. A `429`/`403` with `Retry-After` or `X-RateLimit-Reset` parks the engine
+for that long automatically.
 
 ### URL from item fields (`urlTemplate`)
 

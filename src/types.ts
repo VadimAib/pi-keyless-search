@@ -26,6 +26,8 @@ export type EngineBase = {
 	limit?: number;
 	/** Per-query budget in milliseconds. */
 	timeoutMs?: number;
+	/** Minimum spacing between requests to this engine, in milliseconds. */
+	minIntervalMs?: number;
 	/** Present but off by default. */
 	disabled?: boolean;
 	/** Prepend to a relative `url` field. */

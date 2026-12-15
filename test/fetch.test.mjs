@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {deflateSync} from 'node:zlib';
 import {test} from 'node:test';
 import {assertPublicUrl, fetchPage} from '../dist/fetch.js';
 import {withServer} from './helpers/server.mjs';
@@ -115,5 +116,117 @@ test('a private host is refused before any request', () => {
 	assert.throws(() => assertPublicUrl('http://10.0.0.5/'), /private host/);
 	assert.throws(() => assertPublicUrl('http://192.168.1.1/'), /private host/);
 	assert.throws(() => assertPublicUrl('http://host.local/'), /private host/);
+	assert.throws(() => assertPublicUrl('http://[::1]/'), /private host/);
+	assert.throws(() => assertPublicUrl('http://[::ffff:127.0.0.1]/'), /private host/);
 	assert.throws(() => assertPublicUrl('ftp://example.com/x'), /only http and https/);
+	assert.equal(assertPublicUrl('https://example.com/page').hostname, 'example.com');
 });
+
+test('a plain-text page is returned as-is', async () => {
+	await withServer(
+		{routes: {'/notes.txt': {body: 'line one\nline two', headers: {'content-type': 'text/plain; charset=utf-8'}}}},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/notes.txt`, {allowPrivate: true});
+			assert.equal(page.kind, 'text');
+			assert.equal(page.title, 'notes.txt');
+			assert.equal(page.text, 'line one\nline two');
+		},
+	);
+});
+
+test('a JSON page is returned as text, not stripped', async () => {
+	const body = JSON.stringify({answer: 42, nested: {ok: true}});
+	await withServer(
+		{routes: {'/data.json': {body, headers: {'content-type': 'application/json'}}}},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/data.json`, {allowPrivate: true});
+			assert.equal(page.kind, 'text');
+			assert.equal(page.text, body);
+		},
+	);
+});
+
+test('a PDF is text-extracted', async () => {
+	const body = pdf('BT /F1 12 Tf 72 720 Td (Hello PDF) Tj ET');
+	await withServer(
+		{routes: {'/paper.pdf': {body, headers: {'content-type': 'application/pdf'}}}},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/paper.pdf`, {allowPrivate: true});
+			assert.equal(page.kind, 'pdf');
+			assert.equal(page.title, 'paper.pdf');
+			assert.match(page.text, /Hello PDF/);
+		},
+	);
+});
+
+test('a Flate-compressed PDF content stream is inflated', async () => {
+	const body = pdf('BT /F1 12 Tf 72 720 Td (Compressed text) Tj ET', {flate: true});
+	await withServer(
+		{routes: {'/paper.pdf': {body, headers: {'content-type': 'application/pdf'}}}},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/paper.pdf`, {allowPrivate: true});
+			assert.match(page.text, /Compressed text/);
+		},
+	);
+});
+
+test('a PDF with no text layer says so', async () => {
+	const body = pdf('BT ET');
+	await withServer(
+		{routes: {'/scan.pdf': {body, headers: {'content-type': 'application/pdf'}}}},
+		async (server) => {
+			await assert.rejects(
+				fetchPage(`${server.base}/scan.pdf`, {allowPrivate: true}),
+				/no extractable text/,
+			);
+		},
+	);
+});
+
+test('PDF magic bytes win over a wrong content type', async () => {
+	const body = pdf('BT (Sniffed) Tj ET');
+	await withServer(
+		{routes: {'/download': {body, headers: {'content-type': 'application/octet-stream'}}}},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/download`, {allowPrivate: true});
+			assert.equal(page.kind, 'pdf');
+			assert.match(page.text, /Sniffed/);
+		},
+	);
+});
+
+test('a binary body is refused with its type named', async () => {
+	await withServer(
+		{routes: {'/image.png': {body: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]), headers: {'content-type': 'image/png'}}}},
+		async (server) => {
+			await assert.rejects(
+				fetchPage(`${server.base}/image.png`, {allowPrivate: true}),
+				/cannot read image\/png as text/,
+			);
+		},
+	);
+});
+
+test('an octet-stream body without NUL bytes is read as text', async () => {
+	await withServer(
+		{routes: {'/file': {body: 'plain bytes', headers: {'content-type': 'application/octet-stream'}}}},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/file`, {allowPrivate: true});
+			assert.equal(page.kind, 'text');
+			assert.equal(page.text, 'plain bytes');
+		},
+	);
+});
+
+/** A minimal PDF with one content stream; `flate` compresses it. */
+function pdf(content, {flate = false} = {}) {
+	const data = flate ? deflateSync(Buffer.from(content, 'latin1')) : Buffer.from(content, 'latin1');
+	const filter = flate ? '/Filter /FlateDecode ' : '';
+	const head =
+		'%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n' +
+		'2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n' +
+		'3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n' +
+		`4 0 obj\n<< ${filter}/Length ${data.length} >>\nstream\n`;
+	const tail = '\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n';
+	return Buffer.concat([Buffer.from(head, 'latin1'), data, Buffer.from(tail, 'latin1')]);
+}

@@ -61,6 +61,8 @@ export async function runJsonEngine(
 		headers: engine.headers,
 		timeoutMs: engine.timeoutMs,
 		signal: options.signal,
+		// Recipes are trusted config: a local or private endpoint is allowed.
+		allowPrivate: true,
 	});
 
 	let data: unknown;

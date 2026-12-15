@@ -54,6 +54,10 @@ Re-run before trusting a row: sites change.
 
 ## Notes
 
+- Pacing: a recipe's `minIntervalMs` spaces requests to that engine (GitHub 6000,
+  Crossref 1000, Mwmbl 1000). A `429`/`403` with `Retry-After` or
+  `X-RateLimit-Reset` parks the engine for that long; a wait over 10 s fails fast
+  with a `rate limited` failure instead of hanging the call.
 - CyberLeninka needs the **full Chrome header set** (`sec-fetch-*`, `sec-ch-ua`): a bare
   Chrome UA gets 403, no UA gets 200, the full set gets 200.
 - PubMed is two-step (`esearch` → `esummary`); the runner is one-step, so Europe PMC

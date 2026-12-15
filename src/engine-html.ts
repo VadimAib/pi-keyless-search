@@ -48,6 +48,8 @@ export async function runHtmlEngine(
 		headers: engine.headers,
 		timeoutMs: engine.timeoutMs,
 		signal: options.signal,
+		// Recipes are trusted config: a local or private endpoint is allowed.
+		allowPrivate: true,
 	});
 
 	const $ = load(text);

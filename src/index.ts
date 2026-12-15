@@ -143,11 +143,12 @@ export default function (pi: ExtensionAPI) {
 		name: 'web_fetch',
 		label: 'Web Fetch',
 		description:
-			'Fetch a web page and return its readable text. Refuses private hosts (localhost, 10/8, 192.168/16, ...).',
+			'Fetch a web page and return its readable text: HTML is stripped to text, plain text and JSON are returned as-is, PDFs are text-extracted. Refuses private hosts (localhost, 10/8, 192.168/16, ...) at connect time.',
 			promptSnippet: 'Fetch a web page and return its readable text',
 			promptGuidelines: [
 				'Use web_fetch when a web_search result’s snippet is not enough to answer the question.',
 				'Do not call web_fetch twice for the same URL in one session; reuse the text it returned.',
+				'web_fetch reads HTML, plain text, JSON and PDF; a scanned PDF has no text layer and will say so.',
 			],
 		parameters: FETCH_PARAMETERS,
 		async execute(_toolCallId, params, signal) {
@@ -159,6 +160,8 @@ export default function (pi: ExtensionAPI) {
 				return text(`# ${page.title}\n\n${page.url}\n\n${page.text}`, {
 					url: page.url,
 					title: page.title,
+					contentType: page.contentType,
+					kind: page.kind,
 					truncated: page.truncated,
 				});
 			} catch (error) {
