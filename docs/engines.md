@@ -1,14 +1,18 @@
 # Engines: what was measured
 
-Probes run 2026-12-13 from one machine, no API keys, no proxy, Chrome headers.
-Re-run before trusting a row: sites change.
+Probes run 2026-12-13 from one machine, no API keys, no proxy, Chrome headers;
+re-probed 2026-12-15 after the HTTP layer changed (manual redirects,
+gzip/deflate/br, connect-time guard). Re-run before trusting a row: sites
+change. Commands: `npm run smoke` (one query per enabled category plus a few
+opt-in engines) and `node scripts/probe.mjs` (one request per recipe, full
+verdict list).
 
 ## Works: 200 + JSON, keyless
 
 | Engine | Category | Limit seen | Notes |
 |---|---|---|---|
 | Crossref | academic | 1 req/s | `message/items`, title is an array (`title/0`) |
-| Europe PMC | academic | — | `resultList/result` |
+| Europe PMC | academic | — | `resultList/result`; flaky on 2026-12-15: 503, then 15 s timeouts on repeated probes; crossref + cyberleninka covered the category in the same run |
 | Zenodo | academic | — | `hits/hits` |
 | DOAJ | academic | — | `results`, `bibjson` |
 | CyberLeninka | academic | — | **POST** `/api/search` `{mode,q,size,from}` → `articles`; HTML page is JS-rendered |
@@ -25,10 +29,14 @@ Re-run before trusting a row: sites change.
 | Open Library | reference | — | `docs` |
 | Internet Archive | reference | — | `response/docs` |
 | HN (Algolia) | news | — | `hits` |
-| dev.to | news | — | array at root |
+| dev.to | news | — | array at root; searches by `tag={query}`, not full text — a multi-word tag 404s on 2026-12-15 (`tag=linear b`), so it stays off by default |
 | Openverse | media | — | `results` |
 
 ## Does not work: do not retry without a new reason
+
+Re-probed 2026-12-15: the 20 working recipes above were re-probed one request
+each (`node scripts/probe.mjs`); these rows were not re-probed and keep their
+2026-12-13 verdict unless a note says otherwise.
 
 | Engine | Answer | Why |
 |---|---|---|
@@ -51,6 +59,14 @@ Re-run before trusting a row: sites change.
 | Stract | 404 | search is client-side (Svelte) |
 | Right Dao | 200 | homepage only; no form in HTML |
 | SciELO | 200 HTML | works, but the page is ~537 KB |
+
+## Live checks
+
+The probe machine rewrites some names: `example.com` resolves to
+`127.0.0.1` and `www.w3.org` answers 403 from here. A `web_fetch` refusal of
+`example.com` (connect-time guard) or a 403 from `www.w3.org` is that rewrite,
+not an engine regression. Known-good hosts for live PDF/fetch checks: `orimi.com`,
+`pdfobject.com`, `arxiv.org`.
 
 ## Notes
 

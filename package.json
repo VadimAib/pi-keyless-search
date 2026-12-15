@@ -31,6 +31,7 @@
     "build": "tsc --outDir dist --noEmit false",
     "test": "node --test \"test/**/*.test.mjs\"",
     "smoke": "node scripts/smoke.mjs",
+    "probe": "node scripts/probe.mjs",
     "typecheck": "tsc --noEmit"
   },
   "engines": {
