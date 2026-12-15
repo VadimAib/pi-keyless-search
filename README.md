@@ -226,12 +226,18 @@ npm install
 npm run build          # tsc -> dist
 npm test               # offline fixture tests, no network
 npm run smoke          # live check against the real engines, needs network
+node scripts/probe.mjs # one request per recipe: re-verify docs/engines.md rows
 npm run typecheck
 ```
 
 The offline suite (`test/`) runs every engine and fetch path against a local
 fixture server, so it is deterministic and CI-safe. `npm run smoke` is the live
-check and is not part of CI.
+check and is not part of the per-push CI: a scheduled workflow
+(`.github/workflows/smoke.yml`, nightly) runs `node scripts/smoke.mjs --check`
+and fails when an enabled category answers with zero results. A known, down
+case is listed in `scripts/smoke-known-failures.json` with an expiry date
+(`case`, `until`, `reason`); the entry is ignored once expired, so the case is
+re-checked automatically.
 
 ## License
 
