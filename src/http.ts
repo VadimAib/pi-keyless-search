@@ -51,6 +51,8 @@ export class HttpError extends Error {
 		message: string,
 		/** For a blocked answer: how long the server asked us to wait, in ms. */
 		readonly retryAfterMs?: number,
+		/** The status that produced this error, when there is one. */
+		readonly status?: number,
 	) {
 		super(message);
 		this.name = 'HttpError';
@@ -329,13 +331,14 @@ export async function httpGet(rawUrl: string, options: HttpOptions = {}): Promis
 				'blocked',
 				`HTTP ${result.status} from ${finalUrl}`,
 				retryAfterMs(result.headers),
+				result.status,
 			);
 		}
 		if (MISSING.has(result.status)) {
-			throw new HttpError('recipe', `HTTP ${result.status} from ${finalUrl} (is the url template right?)`);
+			throw new HttpError('recipe', `HTTP ${result.status} from ${finalUrl} (is the url template right?)`, undefined, result.status);
 		}
 		if (result.status < 200 || result.status >= 300) {
-			throw new HttpError('transport', `HTTP ${result.status} from ${finalUrl}`);
+			throw new HttpError('transport', `HTTP ${result.status} from ${finalUrl}`, undefined, result.status);
 		}
 		return {
 			status: result.status,

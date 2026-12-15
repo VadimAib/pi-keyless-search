@@ -2,6 +2,7 @@ import {runHtmlEngine} from './engine-html.js';
 import {runJsonEngine} from './engine-json.js';
 import {HttpError} from './http.js';
 import {pacer} from './pace.js';
+import type {QuotaGate} from './quota.js';
 import type {Engine, EngineFailure, SearchResponse} from './types.js';
 
 export type SearchOptions = {
@@ -17,6 +18,8 @@ export type SearchOptions = {
 	 */
 	mode?: 'first' | 'all';
 	signal?: AbortSignal;
+	/** Persisted per-engine quotas; when absent, no quota is checked. */
+	quota?: QuotaGate;
 };
 
 /** How many fan-out engines may be in flight at once. */
@@ -27,26 +30,53 @@ type EngineAnswer = {
 	skipped: number;
 };
 
+/** A persisted quota is spent for its whole window; no request goes out. */
+export class QuotaExhaustedError extends Error {
+	constructor(_name: string, retryAfterMs: number) {
+		super(`quota exhausted, resets in ${human(retryAfterMs)}`);
+		this.name = 'QuotaExhaustedError';
+	}
+}
+
+function human(ms: number): string {
+	if (ms <= 0) return 'soon';
+	const hours = Math.ceil(ms / 3_600_000);
+	return hours < 48 ? `${hours} h` : `${Math.ceil(hours / 24)} days`;
+}
+
 /**
  * Run one engine, after the pacer allows it. A blocked answer that names a
  * retry delay parks the engine for that long, so the next call fails fast
- * instead of spending another request on the same quota.
+ * instead of spending another request on the same quota. A 429 spends the
+ * engine's persisted quota window outright.
  */
-async function run(engine: Engine, query: string, limit: number, signal?: AbortSignal) {
+async function run(
+	engine: Engine,
+	query: string,
+	limit: number,
+	signal: AbortSignal | undefined,
+	gate: QuotaGate | undefined,
+) {
+	const reservation = gate?.reserve(engine);
+	if (reservation && !reservation.ok) {
+		throw new QuotaExhaustedError(engine.name, reservation.retryAfterMs);
+	}
 	await pacer.wait(engine.name, engine.minIntervalMs ?? 0, signal);
 	try {
 		return await (engine.kind === 'json'
 			? runJsonEngine(engine, query, {limit, signal})
 			: runHtmlEngine(engine, query, {limit, signal}));
 	} catch (error) {
-		if (error instanceof HttpError && error.kind === 'blocked' && error.retryAfterMs) {
-			pacer.cooldown(engine.name, error.retryAfterMs);
+		if (error instanceof HttpError && error.kind === 'blocked') {
+			if (error.retryAfterMs) pacer.cooldown(engine.name, error.retryAfterMs);
+			if (error.status === 429) gate?.exhaust(engine);
 		}
 		throw error;
 	}
 }
 
 function failureReason(engine: Engine, error: unknown): string {
+	if (error instanceof QuotaExhaustedError) return error.message;
 	return error instanceof HttpError
 		? `${error.kind}: ${error.message}`
 		: `${engine.name}: ${(error as Error).message}`;
@@ -79,13 +109,14 @@ async function searchFirst(
 	query: string,
 	limit: number,
 	signal: AbortSignal | undefined,
+	gate: QuotaGate | undefined,
 ): Promise<SearchResponse> {
 	const failures: EngineFailure[] = [];
 	let skipped = 0;
 	for (const engine of chain) {
 		signal?.throwIfAborted();
 		try {
-			const answer = await run(engine, query, limit, signal);
+			const answer = await run(engine, query, limit, signal, gate);
 			skipped += answer.skipped;
 			if (answer.results.length > 0) {
 				return {
@@ -111,6 +142,7 @@ async function searchAll(
 	query: string,
 	limit: number,
 	signal: AbortSignal | undefined,
+	gate: QuotaGate | undefined,
 ): Promise<SearchResponse> {
 	const answers: (EngineAnswer | undefined)[] = new Array(chain.length);
 	const failures: EngineFailure[] = [];
@@ -122,7 +154,7 @@ async function searchAll(
 			const index = next++;
 			const engine = chain[index];
 			try {
-				const answer = await run(engine, query, limit, signal);
+				const answer = await run(engine, query, limit, signal, gate);
 				answers[index] = answer;
 				skipped += answer.skipped;
 			} catch (error) {
@@ -217,6 +249,6 @@ export async function search(
 
 	const mode = options.mode ?? (options.engines?.length ? 'first' : 'all');
 	return mode === 'first'
-		? searchFirst(chain, query, limit, options.signal)
-		: searchAll(chain, query, limit, options.signal);
+		? searchFirst(chain, query, limit, options.signal, options.quota)
+		: searchAll(chain, query, limit, options.signal, options.quota);
 }

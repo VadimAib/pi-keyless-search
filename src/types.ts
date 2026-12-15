@@ -28,6 +28,12 @@ export type EngineBase = {
 	timeoutMs?: number;
 	/** Minimum spacing between requests to this engine, in milliseconds. */
 	minIntervalMs?: number;
+	/**
+	 * A per-IP budget that persists across sessions: one reservation is taken
+	 * before each request, and a 429 exhausts the whole window. Stored in the
+	 * quota file (see `quotaPath`).
+	 */
+	quota?: {limit: number; window: 'day' | 'month'};
 	/** Present but off by default. */
 	disabled?: boolean;
 	/** Prepend to a relative `url` field. */

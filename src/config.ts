@@ -23,6 +23,12 @@ export type Config = {
 	cacheMax: number;
 	/** How many pages of a fetched PDF are read. Default 20, capped at 20. */
 	pdfMaxPages: number;
+	/** Read and reserve persisted per-engine quotas. Default true. */
+	quotaEnabled: boolean;
+	/** Quota store file; default `%LOCALAPPDATA%` or `~/.cache` (see `quotaPath`). */
+	quotaFile?: string;
+	/** Per-engine quota overrides by recipe name. */
+	quota?: Record<string, {limit: number; window: 'day' | 'month'}>;
 };
 
 export const DEFAULTS: Config = {
@@ -34,6 +40,7 @@ export const DEFAULTS: Config = {
 	cacheTtlMs: 5 * 60_000,
 	cacheMax: 100,
 	pdfMaxPages: 20,
+	quotaEnabled: true,
 };
 
 /**
@@ -84,5 +91,8 @@ export function loadConfig(): Config {
 		cacheTtlMs: pick('cacheTtlMs', DEFAULTS.cacheTtlMs),
 		cacheMax: pick('cacheMax', DEFAULTS.cacheMax),
 		pdfMaxPages: pick('pdfMaxPages', DEFAULTS.pdfMaxPages),
+		quotaEnabled: typeof file.quotaEnabled === 'boolean' ? file.quotaEnabled : DEFAULTS.quotaEnabled,
+		quotaFile: pick('quotaFile', undefined),
+		quota: pick('quota', undefined),
 	};
 }

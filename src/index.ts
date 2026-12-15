@@ -3,6 +3,7 @@ import {search} from './chain.js';
 import {loadConfig} from './config.js';
 import type {Config} from './config.js';
 import {fetchPage} from './fetch.js';
+import {QuotaStore, quotaGate, quotaPath} from './quota.js';
 import {loadEngines} from './recipes.js';
 import type {SearchResponse} from './types.js';
 
@@ -63,6 +64,23 @@ const FETCH_PARAMETERS = {
 
 function text(value: string, details?: Record<string, unknown>) {
 	return {content: [{type: 'text' as const, text: value}], ...(details ? {details} : {})};
+}
+
+/**
+ * Session-local: one quota store per resolved file. The default file path
+ * comes from `quotaPath` (`PI_WEBSEARCH_STATE`, `%LOCALAPPDATA%`, `~/.cache`);
+ * `quotaFile` in the config points elsewhere.
+ */
+let sharedQuota: QuotaStore | undefined;
+let sharedQuotaPath: string | undefined;
+function storeFor(config: Config): QuotaStore | undefined {
+	if (config.quotaEnabled !== true) return undefined;
+	const path = config.quotaFile ?? quotaPath();
+	if (!sharedQuota || sharedQuotaPath !== path) {
+		sharedQuota = new QuotaStore(path);
+		sharedQuotaPath = path;
+	}
+	return sharedQuota;
 }
 
 /** Session-local: one cache for the whole extension process. */
@@ -127,6 +145,7 @@ export default function (pi: ExtensionAPI) {
 					limit,
 					mode,
 					signal,
+					quota: quotaGate(storeFor(config), config.quota),
 				});
 				cacheFor(config).set(cacheKey, response);
 				return text(

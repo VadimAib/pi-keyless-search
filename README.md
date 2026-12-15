@@ -122,7 +122,10 @@ Options live in `~/.config/pi-websearch/config.json` (override the path with
   "mode": "all",
   "cacheTtlMs": 300000,
   "cacheMax": 100,
-  "pdfMaxPages": 20
+  "pdfMaxPages": 20,
+  "quotaFile": "./quota.json",
+  "quota": {"mwmbl": {"limit": 1000, "window": "month"}},
+  "quotaEnabled": true
 }
 ```
 
@@ -167,6 +170,19 @@ challenge pages. See `src/types.ts` for the full field set.
 engine's published rate: GitHub 10/minute is `6000`, Crossref 1/second is
 `1000`. A `429`/`403` with `Retry-After` or `X-RateLimit-Reset` parks the engine
 for that long automatically.
+
+### Persisted quotas
+
+A recipe can set `"quota": {"limit": 1000, "window": "month"}` (or
+`"window": "day"`): one reservation is taken from a persisted counter before
+each request, so a monthly spend survives restarts that the session pacer
+cannot. The counter lives in `%LOCALAPPDATA%\pi-websearch\quota.json`
+(Windows) or `~/.cache/pi-websearch/quota.json`; `PI_WEBSEARCH_STATE` or the
+config `quotaFile` points it elsewhere. A `429` exhausts the engine's whole
+window, so the next search fails fast with `quota exhausted` instead of
+spending another request. Mwmbl ships with 1000/month; StackExchange with
+300/day. Config overrides: `quota` (per-engine), `quotaFile`, `quotaEnabled`
+defaults to `true`.
 
 ### URL from item fields (`urlTemplate`)
 
