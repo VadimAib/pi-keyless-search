@@ -81,7 +81,12 @@ not an engine regression. Known-good hosts for live PDF/fetch checks: `orimi.com
 - CyberLeninka needs the **full Chrome header set** (`sec-fetch-*`, `sec-ch-ua`): a bare
   Chrome UA gets 403, no UA gets 200, the full set gets 200.
 - PubMed is two-step (`esearch` → `esummary`); the runner is one-step, so Europe PMC
-  covers PubMed content instead.
+  covers PubMed content instead. Re-confirmed 2026-12-15: esearch 522 ms +
+  esummary 454 ms, both 200 without a key (3 req/s limit), but `esummary` has no
+  abstract — a snippet would be journal/date/author only. Europe PMC, the
+  one-step alternative, timed out on 3 of 4 requests in the same session. A
+  dedicated `kind: "pubmed"` module is the cheapest way in if biomedical search
+  becomes a requirement; a multi-step recipe DSL is not justified for one engine.
 - Public SearXNG instances are not a usable default: `searx.be` returns HTML
   (`format=json` off), `searx.tiekoetter.com`, `search.bus-hit.me` and `priv.au`
   answer 429.
