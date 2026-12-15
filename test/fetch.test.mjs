@@ -3,6 +3,7 @@ import {deflateSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {assertPublicUrl, fetchPage} from '../dist/fetch.js';
+import {FetchCache} from '../dist/cache.js';
 import {withServer} from './helpers/server.mjs';
 
 test('a page comes back as readable text with its title', async () => {
@@ -245,6 +246,40 @@ test('an octet-stream body without NUL bytes is read as text', async () => {
 			assert.equal(page.text, 'plain bytes');
 		},
 	);
+});
+
+test('a repeated fetch of the same URL is answered from the page cache', async () => {
+	const html = '<html><head><title>T</title></head><body>Cached body</body></html>';
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		const cache = new FetchCache();
+		const url = `${server.base}/page.html`;
+		const first = await fetchPage(url, {allowPrivate: true, cache});
+		assert.equal(server.requests.length, 1);
+		const second = await fetchPage(url, {allowPrivate: true, cache});
+		assert.equal(server.requests.length, 1, 'the second call did not hit the network');
+		assert.deepEqual(second, first, 'the cached page is the stored answer');
+	});
+});
+
+test('a cached page expires after the TTL and is refetched', async () => {
+	const html = '<html><head><title>T</title></head><body>Body</body></html>';
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		const cache = new FetchCache({ttlMs: 20});
+		const url = `${server.base}/page.html`;
+		await fetchPage(url, {allowPrivate: true, cache});
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		await fetchPage(url, {allowPrivate: true, cache});
+		assert.equal(server.requests.length, 2, 'the expired entry was refetched');
+	});
+});
+
+test('a fetch without a cache option never stores anything', async () => {
+	const html = '<html><head><title>T</title></head><body>Body</body></html>';
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		await fetchPage(`${server.base}/page.html`, {allowPrivate: true});
+		await fetchPage(`${server.base}/page.html`, {allowPrivate: true});
+		assert.equal(server.requests.length, 2, 'both calls hit the network');
+	});
 });
 
 /** A minimal PDF with one content stream per entry; `flate` compresses them.

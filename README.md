@@ -79,6 +79,9 @@ read. Other binary types are refused
 with the type named. The charset is read from the `Content-Type` header or the
 document's `<meta>` tag, so non-UTF-8 pages (e.g. Windows-1251 Russian, GBK
 Chinese) decode correctly. Responses are capped at 5 MB and 30 000 characters.
+A repeated fetch of the same URL is answered from the session page cache
+(TTL 5 minutes, 100 entries, `details.cached: true` on a hit) instead of
+re-hitting the network; a stale page is refetched.
 
 Private hosts (loopback, `10/8`, `192.168/16`, link-local, `.local`) are refused.
 The check runs inside the DNS lookup, so the address that is validated is the
@@ -125,7 +128,8 @@ Options live in `~/.config/pi-websearch/config.json` (override the path with
   "pdfMaxPages": 20,
   "quotaFile": "./quota.json",
   "quota": {"mwmbl": {"limit": 1000, "window": "month"}},
-  "quotaEnabled": true
+  "quotaEnabled": true,
+  "minIntervalMs": {"mwmbl": 2000}
 }
 ```
 
@@ -169,7 +173,8 @@ challenge pages. See `src/types.ts` for the full field set.
 `minIntervalMs` spaces requests to one engine (session-wide). Set it to the
 engine's published rate: GitHub 10/minute is `6000`, Crossref 1/second is
 `1000`. A `429`/`403` with `Retry-After` or `X-RateLimit-Reset` parks the engine
-for that long automatically.
+for that long automatically. A config `"minIntervalMs": {"mwmbl": 2000}`
+overrides the recipe field by engine name.
 
 ### Persisted quotas
 
@@ -237,7 +242,8 @@ check and is not part of the per-push CI: a scheduled workflow
 and fails when an enabled category answers with zero results. A known, down
 case is listed in `scripts/smoke-known-failures.json` with an expiry date
 (`case`, `until`, `reason`); the entry is ignored once expired, so the case is
-re-checked automatically.
+re-checked automatically. `PI_WEBSEARCH_SMOKE_KNOWN_FAILURES` points the list
+elsewhere (used by the offline test of the `--check` path).
 
 ## License
 

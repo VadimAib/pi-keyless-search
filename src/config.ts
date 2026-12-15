@@ -29,6 +29,8 @@ export type Config = {
 	quotaFile?: string;
 	/** Per-engine quota overrides by recipe name. */
 	quota?: Record<string, {limit: number; window: 'day' | 'month'}>;
+	/** Per-engine minIntervalMs overrides by recipe name; win over the recipe field. */
+	minIntervalMs?: Record<string, number>;
 };
 
 export const DEFAULTS: Config = {
@@ -94,5 +96,6 @@ export function loadConfig(): Config {
 		quotaEnabled: typeof file.quotaEnabled === 'boolean' ? file.quotaEnabled : DEFAULTS.quotaEnabled,
 		quotaFile: pick('quotaFile', undefined),
 		quota: pick('quota', undefined),
+		minIntervalMs: pick('minIntervalMs', undefined),
 	};
 }

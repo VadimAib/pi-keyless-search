@@ -90,7 +90,10 @@ if (CHECK) {
 }
 
 function knownFailures() {
-	const path = join(dirname(fileURLToPath(import.meta.url)), 'smoke-known-failures.json');
+	// The default file ships with the package; PI_WEBSEARCH_SMOKE_KNOWN_FAILURES
+	// points elsewhere (tests, deployments).
+	const override = process.env.PI_WEBSEARCH_SMOKE_KNOWN_FAILURES;
+	const path = override ?? join(dirname(fileURLToPath(import.meta.url)), 'smoke-known-failures.json');
 	let file;
 	try {
 		file = JSON.parse(readFileSync(path, 'utf8'));

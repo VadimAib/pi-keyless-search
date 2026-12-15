@@ -1,5 +1,6 @@
 import {isIP} from 'node:net';
 import {httpGet, isPrivateAddress} from './http.js';
+import type {FetchCache} from './cache.js';
 import {pdfToText} from './pdf.js';
 
 export type Page = {
@@ -156,11 +157,14 @@ function titleFromUrl(url: URL): string {
 
 /** Fetch a page and return its readable text, with a size cap and an SSRF guard.
  * `allowPrivate` skips the private-host guard; it is a test seam and is never
- * exposed to the model. `pdfMaxPages` caps how many PDF pages are read. */
+ * exposed to the model. `pdfMaxPages` caps how many PDF pages are read.
+ * `cache`, when given, answers a repeated URL from memory and stores the page. */
 export async function fetchPage(
 	raw: string,
-	options: {timeoutMs?: number; signal?: AbortSignal; allowPrivate?: boolean; pdfMaxPages?: number} = {},
+	options: {timeoutMs?: number; signal?: AbortSignal; allowPrivate?: boolean; pdfMaxPages?: number; cache?: FetchCache} = {},
 ): Promise<Page> {
+	const cached = options.cache?.get(raw);
+	if (cached) return cached;
 	const url = options.allowPrivate ? new URL(raw) : assertPublicUrl(raw);
 	const result = await httpGet(url.href, {
 		timeoutMs: options.timeoutMs,
@@ -199,7 +203,7 @@ export async function fetchPage(
 	}
 
 	const truncated = text.length > MAX_CHARS;
-	return {
+	const page: Page = {
 		url: result.url,
 		title: title || result.url,
 		text: truncated ? `${text.slice(0, MAX_CHARS)}\n\n[truncated]` : text,
@@ -207,4 +211,6 @@ export async function fetchPage(
 		contentType: result.contentType,
 		kind,
 	};
+	options.cache?.set(raw, page);
+	return page;
 }

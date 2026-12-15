@@ -294,3 +294,16 @@ test('a 429 with Retry-After parks the engine for the next call', async () => {
 		},
 	);
 });
+
+test('a config pacing override beats the recipe minIntervalMs', async () => {
+	pacer.reset();
+	await withServer({}, async (server) => {
+		// The recipe says 0 ms; the override says 60 ms.
+		const paced = engine(server.base);
+		const started = Date.now();
+		await search([paced], 'first', {limit: 1, pacing: {fixture: 60}});
+		await search([paced], 'second', {limit: 1, pacing: {fixture: 60}});
+		assert.ok(Date.now() - started >= 55, `waited ${Date.now() - started} ms`);
+		assert.equal(server.requests.length, 2);
+	});
+});

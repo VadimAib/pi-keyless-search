@@ -1,4 +1,4 @@
-import {SearchCache} from './cache.js';
+import {FetchCache, SearchCache} from './cache.js';
 import {search} from './chain.js';
 import {loadConfig} from './config.js';
 import type {Config} from './config.js';
@@ -90,6 +90,17 @@ function cacheFor(config: Config): SearchCache {
 	return sharedCache;
 }
 
+/** Session-local: one page cache for the whole extension process. */
+let sharedFetchCache: FetchCache | undefined;
+function fetchCacheFor(config: Config): FetchCache {
+	sharedFetchCache ??= new FetchCache({ttlMs: config.cacheTtlMs, max: config.cacheMax});
+	return sharedFetchCache;
+}
+
+function renderPage(page: import('./fetch.js').Page): string {
+	return `# ${page.title}\n\n${page.url}\n\n${page.text}`;
+}
+
 function renderSearch(response: SearchResponse): string {
 	const lines = response.results.map(
 		(result, index) =>
@@ -146,6 +157,7 @@ export default function (pi: ExtensionAPI) {
 					mode,
 					signal,
 					quota: quotaGate(storeFor(config), config.quota),
+					pacing: config.minIntervalMs,
 				});
 				cacheFor(config).set(cacheKey, response);
 				return text(
@@ -174,13 +186,26 @@ export default function (pi: ExtensionAPI) {
 			const config = loadConfig();
 			const url = String(params.url ?? '').trim();
 			if (!url) return text('web_fetch: the url is empty');
+			const cache = fetchCacheFor(config);
+			const hit = cache.get(url);
+			if (hit) {
+				return text(renderPage(hit), {
+					cached: true,
+					url: hit.url,
+					title: hit.title,
+					contentType: hit.contentType,
+					kind: hit.kind,
+					truncated: hit.truncated,
+				});
+			}
 			try {
 				const page = await fetchPage(url, {
 					timeoutMs: config.timeoutMs,
 					signal,
 					pdfMaxPages: config.pdfMaxPages,
+					cache,
 				});
-				return text(`# ${page.title}\n\n${page.url}\n\n${page.text}`, {
+				return text(renderPage(page), {
 					url: page.url,
 					title: page.title,
 					contentType: page.contentType,

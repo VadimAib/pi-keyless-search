@@ -20,6 +20,8 @@ export type SearchOptions = {
 	signal?: AbortSignal;
 	/** Persisted per-engine quotas; when absent, no quota is checked. */
 	quota?: QuotaGate;
+	/** Per-engine minIntervalMs overrides by recipe name; win over the recipe field. */
+	pacing?: Record<string, number>;
 };
 
 /** How many fan-out engines may be in flight at once. */
@@ -56,12 +58,13 @@ async function run(
 	limit: number,
 	signal: AbortSignal | undefined,
 	gate: QuotaGate | undefined,
+	pacing: Record<string, number> | undefined,
 ) {
 	const reservation = gate?.reserve(engine);
 	if (reservation && !reservation.ok) {
 		throw new QuotaExhaustedError(engine.name, reservation.retryAfterMs);
 	}
-	await pacer.wait(engine.name, engine.minIntervalMs ?? 0, signal);
+	await pacer.wait(engine.name, pacing?.[engine.name] ?? engine.minIntervalMs ?? 0, signal);
 	try {
 		return await (engine.kind === 'json'
 			? runJsonEngine(engine, query, {limit, signal})
@@ -110,13 +113,14 @@ async function searchFirst(
 	limit: number,
 	signal: AbortSignal | undefined,
 	gate: QuotaGate | undefined,
+	pacing: Record<string, number> | undefined,
 ): Promise<SearchResponse> {
 	const failures: EngineFailure[] = [];
 	let skipped = 0;
 	for (const engine of chain) {
 		signal?.throwIfAborted();
 		try {
-			const answer = await run(engine, query, limit, signal, gate);
+			const answer = await run(engine, query, limit, signal, gate, pacing);
 			skipped += answer.skipped;
 			if (answer.results.length > 0) {
 				return {
@@ -143,6 +147,7 @@ async function searchAll(
 	limit: number,
 	signal: AbortSignal | undefined,
 	gate: QuotaGate | undefined,
+	pacing: Record<string, number> | undefined,
 ): Promise<SearchResponse> {
 	const answers: (EngineAnswer | undefined)[] = new Array(chain.length);
 	const failures: EngineFailure[] = [];
@@ -154,7 +159,7 @@ async function searchAll(
 			const index = next++;
 			const engine = chain[index];
 			try {
-				const answer = await run(engine, query, limit, signal, gate);
+				const answer = await run(engine, query, limit, signal, gate, pacing);
 				answers[index] = answer;
 				skipped += answer.skipped;
 			} catch (error) {
@@ -249,6 +254,6 @@ export async function search(
 
 	const mode = options.mode ?? (options.engines?.length ? 'first' : 'all');
 	return mode === 'first'
-		? searchFirst(chain, query, limit, options.signal, options.quota)
-		: searchAll(chain, query, limit, options.signal, options.quota);
+		? searchFirst(chain, query, limit, options.signal, options.quota, options.pacing)
+		: searchAll(chain, query, limit, options.signal, options.quota, options.pacing);
 }
