@@ -100,3 +100,32 @@ test('a results path walks into nested objects', async () => {
 		},
 	);
 });
+
+test('queryStyle tags turns the query into repeated tag parameters', async () => {
+	await withServer({}, async (server) => {
+		const engine = jsonEngine(server.base, {
+			url: `${server.base}/items.json?{tags}`,
+			queryStyle: 'tags',
+		});
+
+		await runJsonEngine(engine, 'linear b', {limit: 3});
+
+		assert.deepEqual(server.requests[0].query.getAll('tag'), ['linear', 'b']);
+	});
+});
+
+test('a timeout override replaces the recipe timeoutMs', async () => {
+	await withServer(
+		{routes: {'/items.json': () => new Promise(() => {})}},
+		async (server) => {
+			const engine = jsonEngine(server.base, {timeoutMs: 60_000});
+			const started = Date.now();
+
+			await assert.rejects(
+				() => runJsonEngine(engine, 'linear b', {limit: 3, timeoutMs: 50}),
+				/timed out after 50 ms/,
+			);
+			assert.ok(Date.now() - started < 5_000, `waited ${Date.now() - started} ms`);
+		},
+	);
+});

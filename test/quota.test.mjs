@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import {readFileSync, readdirSync} from 'node:fs';
+import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {QuotaStore, quotaGate, quotaPath} from '../dist/quota.js';
 import {search} from '../dist/chain.js';
+import {pacer} from '../dist/pace.js';
 import {withServer} from './helpers/server.mjs';
 
 function engine(name, url, quota) {
@@ -146,7 +147,7 @@ test('a config quota override wins over the recipe quota', async () => {
 			const response = await search([recipe], 'q', {engines: ['e'], quota: gate});
 			assert.equal(response.failures.length, 0);
 			const state = JSON.parse(readFileSync(store.path, 'utf8'));
-			assert.equal(state.e.count, 1, 'the counter is taken from the override window');
+			assert.equal(state.quotas.e.count, 1, 'the counter is taken from the override window');
 			// A second call is still inside the override, but not the recipe.
 			const second = await search([recipe], 'q', {engines: ['e'], quota: gate});
 			assert.equal(second.failures.length, 0);
@@ -168,6 +169,55 @@ test('engines without a quota are not checked', async () => {
 			assert.equal(second.results.length, 1);
 			assert.equal(server.requests.length, 2, 'no quota, so both went out');
 			assert.ok(!exists(store.path), 'nothing was persisted for an unquotted engine');
+		},
+	);
+});
+
+test('a park survives a new store instance and expires', () => {
+	const {path} = freshStore();
+	const start = Date.now();
+	new QuotaStore(path, () => start).park('e', 60_000);
+
+	assert.equal(new QuotaStore(path, () => start + 1_000).parkedUntil('e'), 59_000);
+	assert.equal(new QuotaStore(path, () => start + 61_000).parkedUntil('e'), 0);
+
+	// An expired park is pruned on the next write, so the file does not grow.
+	new QuotaStore(path, () => start + 61_000).park('other', 1_000);
+	const state = JSON.parse(readFileSync(path, 'utf8'));
+	assert.equal(state.cooldowns.e, undefined);
+	assert.ok(state.cooldowns.other > start + 61_000);
+});
+
+test('a version-1 flat quota file is still read', () => {
+	const {path} = freshStore();
+	writeFileSync(
+		path,
+		JSON.stringify({e: {window: 'day', count: 1, resetAt: Date.now() + 3_600_000}}),
+	);
+
+	assert.equal(new QuotaStore(path).reserve('e', {limit: 1, window: 'day'}).ok, false);
+});
+
+test('a 429 park survives a restart: the next session fails fast', async () => {
+	pacer.reset();
+	await withServer(
+		{routes: {'/items.json': {status: 429, headers: {'retry-after': '60'}}}},
+		async (server) => {
+			const {path} = freshStore();
+			const recipe = engine('e', `${server.base}/items.json?q={query}`);
+
+			await assert.rejects(
+				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {})}),
+				/blocked: HTTP 429/,
+			);
+
+			// A new process: a fresh pacer and a new store over the same file.
+			pacer.reset();
+			await assert.rejects(
+				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {})}),
+				/rate limited/,
+			);
+			assert.equal(server.requests.length, 1, 'the park was persisted, no second request went out');
 		},
 	);
 });

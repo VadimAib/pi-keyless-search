@@ -2,7 +2,8 @@
 	"name": "devto",
 	"category": "news",
 	"kind": "json",
-	"url": "https://dev.to/api/articles?tag={query}",
+	"url": "https://dev.to/api/articles?{tags}",
+	"queryStyle": "tags",
 	"results": "",
 	"disabled": true,
 	"fields": {

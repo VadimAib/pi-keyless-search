@@ -16,12 +16,28 @@ function loadDir(dir: string): Engine[] {
 		if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
 		const path = join(dir, entry.name);
 		try {
-			engines.push(JSON.parse(readFileSync(path, 'utf8')) as Engine);
+			const engine = JSON.parse(readFileSync(path, 'utf8')) as Engine;
+			validate(engine);
+			engines.push(engine);
 		} catch (error) {
 			throw new Error(`pi-websearch: cannot load ${path}: ${(error as Error).message}`);
 		}
 	}
 	return engines;
+}
+
+/** Catch a recipe that would silently send an empty or wrong query. */
+function validate(engine: Engine): void {
+	if (engine.queryStyle !== undefined && engine.queryStyle !== 'text' && engine.queryStyle !== 'tags') {
+		throw new Error(`unknown queryStyle "${engine.queryStyle}" (expected "text" or "tags")`);
+	}
+	const usesTags = [engine.url, engine.body ?? ''].some((template) => template.includes('{tags}'));
+	if (usesTags && engine.queryStyle !== 'tags') {
+		throw new Error('{tags} needs "queryStyle": "tags"');
+	}
+	if (engine.queryStyle === 'tags' && !usesTags) {
+		throw new Error('"queryStyle": "tags" needs a {tags} placeholder in url or body');
+	}
 }
 
 /**

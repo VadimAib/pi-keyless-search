@@ -2,6 +2,7 @@ import {runHtmlEngine} from './engine-html.js';
 import {runJsonEngine} from './engine-json.js';
 import {HttpError} from './http.js';
 import {pacer} from './pace.js';
+import {firstWords} from './query.js';
 import type {QuotaGate} from './quota.js';
 import type {Engine, EngineFailure, SearchResponse} from './types.js';
 
@@ -48,9 +49,12 @@ function human(ms: number): string {
 
 /**
  * Run one engine, after the pacer allows it. A blocked answer that names a
- * retry delay parks the engine for that long, so the next call fails fast
- * instead of spending another request on the same quota. A 429 spends the
- * engine's persisted quota window outright.
+ * retry delay parks the engine for that long — in the session pacer and in the
+ * persisted store, so a restart does not immediately re-hit it — and the next
+ * call fails fast instead of spending another request on the same quota. A 429
+ * spends the engine's persisted quota window outright. A timeout on a recipe
+ * with `onTimeout` retries once with a shorter query, so a slow engine cannot
+ * hold a fan-out slot for the whole budget.
  */
 async function run(
 	engine: Engine,
@@ -59,20 +63,32 @@ async function run(
 	signal: AbortSignal | undefined,
 	gate: QuotaGate | undefined,
 	pacing: Record<string, number> | undefined,
+	timeoutMs?: number,
 ) {
+	const parked = gate?.parkedUntil(engine) ?? 0;
+	if (parked > 0) pacer.cooldown(engine.name, parked);
+	await pacer.wait(engine.name, pacing?.[engine.name] ?? engine.minIntervalMs ?? 0, signal);
 	const reservation = gate?.reserve(engine);
 	if (reservation && !reservation.ok) {
 		throw new QuotaExhaustedError(engine.name, reservation.retryAfterMs);
 	}
-	await pacer.wait(engine.name, pacing?.[engine.name] ?? engine.minIntervalMs ?? 0, signal);
 	try {
 		return await (engine.kind === 'json'
-			? runJsonEngine(engine, query, {limit, signal})
-			: runHtmlEngine(engine, query, {limit, signal}));
+			? runJsonEngine(engine, query, {limit, signal, timeoutMs})
+			: runHtmlEngine(engine, query, {limit, signal, timeoutMs}));
 	} catch (error) {
 		if (error instanceof HttpError && error.kind === 'blocked') {
-			if (error.retryAfterMs) pacer.cooldown(engine.name, error.retryAfterMs);
+			if (error.retryAfterMs) {
+				pacer.cooldown(engine.name, error.retryAfterMs);
+				gate?.park(engine, error.retryAfterMs);
+			}
 			if (error.status === 429) gate?.exhaust(engine);
+		}
+		if (error instanceof HttpError && error.kind === 'timeout' && engine.onTimeout) {
+			const shortened = firstWords(query, engine.onTimeout.words);
+			if (shortened !== undefined) {
+				return run(engine, shortened, limit, signal, gate, pacing, engine.onTimeout.timeoutMs);
+			}
 		}
 		throw error;
 	}

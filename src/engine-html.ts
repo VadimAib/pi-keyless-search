@@ -1,5 +1,6 @@
 import {load} from 'cheerio';
 import {fillItemTemplate, fillTemplate, httpGet, HttpError} from './http.js';
+import {tagQueryString} from './query.js';
 import type {FieldSpec, HtmlEngine, SearchResult} from './types.js';
 
 function readField(
@@ -38,15 +39,16 @@ function buildUrl(rawUrl: string | undefined, baseUrl: string): string | undefin
 export async function runHtmlEngine(
 	engine: HtmlEngine,
 	query: string,
-	options: {limit: number; signal?: AbortSignal},
+	options: {limit: number; signal?: AbortSignal; timeoutMs?: number},
 ): Promise<{results: SearchResult[]; skipped: number}> {
-	const url = fillTemplate(engine.url, {query});
-	const body = engine.body ? fillTemplate(engine.body, {query}) : undefined;
+	const tags = engine.queryStyle === 'tags' ? tagQueryString(query) : undefined;
+	const url = fillTemplate(engine.url, {query, tags});
+	const body = engine.body ? fillTemplate(engine.body, {query, tags}) : undefined;
 	const {text, url: finalUrl} = await httpGet(url, {
 		method: engine.method,
 		body,
 		headers: engine.headers,
-		timeoutMs: engine.timeoutMs,
+		timeoutMs: options.timeoutMs ?? engine.timeoutMs,
 		signal: options.signal,
 		// Recipes are trusted config: a local or private endpoint is allowed.
 		allowPrivate: true,

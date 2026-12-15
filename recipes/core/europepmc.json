@@ -5,6 +5,8 @@
 	"url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query={query}&format=json&pageSize=10",
 	"results": "resultList/result",
 	"urlTemplate": "https://doi.org/{doi}",
+	"disabled": true,
+	"onTimeout": {"words": 2, "timeoutMs": 20000},
 	"fields": {
 		"title": {"path": "title"},
 		"url": {"path": "doi", "required": true},

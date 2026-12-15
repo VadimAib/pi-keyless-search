@@ -12,7 +12,7 @@ verdict list).
 | Engine | Category | Limit seen | Notes |
 |---|---|---|---|
 | Crossref | academic | 1 req/s | `message/items`, title is an array (`title/0`) |
-| Europe PMC | academic | — | `resultList/result`; flaky on 2026-12-15: 503, then 15 s timeouts on repeated probes; crossref + cyberleninka covered the category in the same run |
+| Europe PMC | academic | — | `resultList/result`; opt-in since 2026-12-15 (slow on multi-word queries): 15 s timeout, then one retry with the first words at 20 s; the default `academic` chain is crossref + cyberleninka. In the same session the probe answered but the smoke case timed out on both attempts — flaky, hence opt-in |
 | Zenodo | academic | — | `hits/hits` |
 | DOAJ | academic | — | `results`, `bibjson` |
 | CyberLeninka | academic | — | **POST** `/api/search` `{mode,q,size,from}` → `articles`; HTML page is JS-rendered |
@@ -29,7 +29,7 @@ verdict list).
 | Open Library | reference | — | `docs` |
 | Internet Archive | reference | — | `response/docs` |
 | HN (Algolia) | news | — | `hits` |
-| dev.to | news | — | array at root; searches by `tag={query}`, not full text — a multi-word tag 404s on 2026-12-15 (`tag=linear b`), so it stays off by default |
+| dev.to | news | — | array at root; searches by `tag`, not full text. The runner reduces a query to 1–3 tags (`queryStyle: "tags"`): `linear b` → `tag=linear&tag=b` (AND). Still off by default |
 | Openverse | media | — | `results` |
 
 ## Does not work: do not retry without a new reason
@@ -73,7 +73,11 @@ not an engine regression. Known-good hosts for live PDF/fetch checks: `orimi.com
 - Pacing: a recipe's `minIntervalMs` spaces requests to that engine (GitHub 6000,
   Crossref 1000, Mwmbl 1000). A `429`/`403` with `Retry-After` or
   `X-RateLimit-Reset` parks the engine for that long; a wait over 10 s fails fast
-  with a `rate limited` failure instead of hanging the call.
+  with a `rate limited` failure instead of hanging the call. The park is also
+  written to the quota file, so it survives a restart.
+- Query shaping: `queryStyle: "tags"` turns a free-text query into repeated
+  `tag=` parameters (dev.to); `onTimeout` retries a timed-out query once with a
+  shorter prefix (Europe PMC).
 - CyberLeninka needs the **full Chrome header set** (`sec-fetch-*`, `sec-ch-ua`): a bare
   Chrome UA gets 403, no UA gets 200, the full set gets 200.
 - PubMed is two-step (`esearch` → `esummary`); the runner is one-step, so Europe PMC

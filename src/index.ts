@@ -122,6 +122,8 @@ export default function (pi: ExtensionAPI) {
 			promptGuidelines: [
 				'Use web_search before answering factual, current or technical questions; do not rely on the model alone for things you can check.',
 				'Pass a category to web_search when the question is academic, about code, about books or references, or about news.',
+				'For deep academic search, use web_search with engines: ["europepmc"] explicitly — it may take longer and falls back to a simplified query on timeout.',
+				'devto searches by tags: name it in web_search engines and use 1–3 key terms.',
 				'Cite the URLs that web_search returned in the answer, so the user can check the claims.',
 			],
 		parameters: SEARCH_PARAMETERS,

@@ -1,9 +1,10 @@
 /**
- * The persisted per-engine quota: a JSON counter file that survives process
- * restarts. The session pacer and cache regulate repeats and frequency; the
- * quota regulates the monthly (or daily) spend that an upstream 429 would
- * punish. A counter that is a little low (parallel sessions on the same IP)
- * is safer than one that is high.
+ * The persisted per-engine state: a JSON file that survives process restarts.
+ * The session pacer and cache regulate repeats and frequency; the quota
+ * regulates the monthly (or daily) spend that an upstream 429 would punish,
+ * and the cooldown records a `Retry-After` park so a restart does not
+ * immediately re-hit a rate-limited engine. A counter that is a little low
+ * (parallel sessions on the same IP) is safer than one that is high.
  */
 
 import {existsSync, mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
@@ -14,7 +15,14 @@ import type {Engine} from './types.js';
 export type Quota = {limit: number; window: 'day' | 'month'};
 
 type Entry = {window: Quota['window']; count: number; resetAt: number};
-type State = Record<string, Entry>;
+
+/** The file format: version 2 separates quotas from cooldowns. */
+type State = {
+	version: 2;
+	quotas: Record<string, Entry>;
+	/** Engine name -> epoch ms until which the engine is parked. */
+	cooldowns: Record<string, number>;
+};
 
 /**
  * Resolve the quota file path.
@@ -42,12 +50,12 @@ export class QuotaStore {
 	/** One request from the engine's window; the window is rolled first. */
 	reserve(name: string, quota: Quota): {ok: boolean; remaining: number; retryAfterMs: number} {
 		const state = this.read();
-		const entry = roll(state[name], quota, this.now());
+		const entry = roll(state.quotas[name], quota, this.now());
 		if (entry.count >= quota.limit) {
 			return {ok: false, remaining: 0, retryAfterMs: Math.max(0, entry.resetAt - this.now())};
 		}
 		entry.count += 1;
-		state[name] = entry;
+		state.quotas[name] = entry;
 		this.write(state);
 		return {ok: true, remaining: quota.limit - entry.count, retryAfterMs: 0};
 	}
@@ -55,24 +63,50 @@ export class QuotaStore {
 	/** An engine 429 means the window is spent: park it until the next rollover. */
 	exhaust(name: string, quota: Quota): void {
 		const state = this.read();
-		const entry = roll(state[name], quota, this.now());
+		const entry = roll(state.quotas[name], quota, this.now());
 		entry.count = quota.limit;
-		state[name] = entry;
+		state.quotas[name] = entry;
 		this.write(state);
 	}
 
+	/** Park an engine for `ms` because the server asked us to back off. */
+	park(name: string, ms: number): void {
+		if (ms <= 0) return;
+		const state = this.read();
+		state.cooldowns[name] = Math.max(state.cooldowns[name] ?? 0, this.now() + ms);
+		this.write(state);
+	}
+
+	/** How long the engine is still parked, in ms; 0 when it is free. */
+	parkedUntil(name: string): number {
+		return Math.max(0, (this.read().cooldowns[name] ?? 0) - this.now());
+	}
+
 	private read(): State {
-		if (!existsSync(this.path)) return {};
+		if (!existsSync(this.path)) return {version: 2, quotas: {}, cooldowns: {}};
 		try {
-			return JSON.parse(readFileSync(this.path, 'utf8')) as State;
+			const raw = JSON.parse(readFileSync(this.path, 'utf8')) as Record<string, unknown>;
+			if (raw.version === 2) {
+				return {
+					version: 2,
+					quotas: (raw.quotas ?? {}) as Record<string, Entry>,
+					cooldowns: (raw.cooldowns ?? {}) as Record<string, number>,
+				};
+			}
+			// A version-1 file is a flat map of quota entries.
+			return {version: 2, quotas: raw as Record<string, Entry>, cooldowns: {}};
 		} catch {
 			// A corrupt counter is worth less than a fresh one.
-			return {};
+			return {version: 2, quotas: {}, cooldowns: {}};
 		}
 	}
 
 	/** Atomic write: a temp file plus rename, so a crash never truncates the file. */
 	private write(state: State): void {
+		const now = this.now();
+		for (const [name, until] of Object.entries(state.cooldowns)) {
+			if (until <= now) delete state.cooldowns[name];
+		}
 		mkdirSync(dirname(this.path), {recursive: true});
 		const tmp = `${this.path}.tmp`;
 		writeFileSync(tmp, JSON.stringify(state, null, 2));
@@ -104,6 +138,10 @@ function windowEnd(now: number, window: Quota['window']): number {
 export interface QuotaGate {
 	reserve(engine: Engine): {ok: boolean; remaining: number; retryAfterMs: number};
 	exhaust(engine: Engine): void;
+	/** Persist a `Retry-After` park, so it survives a restart. */
+	park(engine: Engine, ms: number): void;
+	/** How long the engine is still parked, in ms; 0 when it is free. */
+	parkedUntil(engine: Engine): number;
 }
 
 /**
@@ -126,6 +164,12 @@ export function quotaGate(
 		exhaust(engine) {
 			const quota = overrides[engine.name] ?? engine.quota;
 			if (quota) store.exhaust(engine.name, quota);
+		},
+		park(engine, ms) {
+			store.park(engine.name, ms);
+		},
+		parkedUntil(engine) {
+			return store.parkedUntil(engine.name);
 		},
 	};
 }

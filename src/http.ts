@@ -350,13 +350,14 @@ export async function httpGet(rawUrl: string, options: HttpOptions = {}): Promis
 	}
 }
 
-/** Replace `{query}`, `{pageno}` and `{lang}` in a template. */
+/** Replace `{query}`, `{tags}`, `{pageno}` and `{lang}` in a template. */
 export function fillTemplate(
 	template: string,
-	values: {query: string; pageno?: number; lang?: string},
+	values: {query: string; tags?: string; pageno?: number; lang?: string},
 ): string {
 	return template
 		.replaceAll('{query}', encodeURIComponent(values.query))
+		.replaceAll('{tags}', values.tags ?? '')
 		.replaceAll('{pageno}', String(values.pageno ?? 1))
 		.replaceAll('{lang}', values.lang ?? 'en');
 }

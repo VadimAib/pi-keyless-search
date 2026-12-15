@@ -30,3 +30,32 @@ test('disabled names are left out of the loaded set', () => {
 	assert.equal(engines.some((engine) => engine.name === 'mwmbl'), false);
 	assert.equal(engines.some((engine) => engine.name === 'crossref'), true);
 });
+
+function recipeDir(recipe) {
+	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-recipes-'));
+	writeFileSync(join(dir, 'bad.json'), JSON.stringify(recipe));
+	return dir;
+}
+
+const BAD_BASE = {
+	name: 'bad',
+	category: 'web',
+	kind: 'json',
+	results: 'items',
+	fields: {title: {path: 'title'}, url: {path: 'url'}},
+};
+
+test('a {tags} placeholder without queryStyle is refused at load', () => {
+	const dir = recipeDir({...BAD_BASE, url: 'https://example.org/?{tags}'});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /\{tags\} needs "queryStyle"/);
+});
+
+test('queryStyle tags without a {tags} placeholder is refused at load', () => {
+	const dir = recipeDir({...BAD_BASE, url: 'https://example.org/?q={query}', queryStyle: 'tags'});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /needs a \{tags\} placeholder/);
+});
+
+test('an unknown queryStyle is refused at load', () => {
+	const dir = recipeDir({...BAD_BASE, url: 'https://example.org/?q={query}', queryStyle: 'tag'});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /unknown queryStyle/);
+});

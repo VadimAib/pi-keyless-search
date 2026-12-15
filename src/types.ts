@@ -26,6 +26,18 @@ export type EngineBase = {
 	limit?: number;
 	/** Per-query budget in milliseconds. */
 	timeoutMs?: number;
+	/**
+	 * On a timeout, retry once with a shorter query: the first `words` words
+	 * (always fewer than the original), under `timeoutMs`. For engines that
+	 * are slow on long queries, e.g. Europe PMC.
+	 */
+	onTimeout?: {words: number; timeoutMs: number};
+	/**
+	 * How the query fills the URL template. `text` (default) substitutes
+	 * `{query}`; `tags` substitutes `{tags}` with repeated `tag=` parameters
+	 * (1–3 key terms), for tag-based APIs such as dev.to.
+	 */
+	queryStyle?: 'text' | 'tags';
 	/** Minimum spacing between requests to this engine, in milliseconds. */
 	minIntervalMs?: number;
 	/**

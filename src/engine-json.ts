@@ -1,5 +1,6 @@
 import {fillItemTemplate, fillTemplate, httpGet, HttpError} from './http.js';
 import {getPath, getString} from './path.js';
+import {tagQueryString} from './query.js';
 import type {FieldSpec, JsonEngine, SearchResult} from './types.js';
 
 /** JSON APIs often return HTML fragments (highlighting, abstracts): strip them. */
@@ -51,15 +52,16 @@ function buildUrl(
 export async function runJsonEngine(
 	engine: JsonEngine,
 	query: string,
-	options: {limit: number; signal?: AbortSignal},
+	options: {limit: number; signal?: AbortSignal; timeoutMs?: number},
 ): Promise<{results: SearchResult[]; skipped: number}> {
-	const url = fillTemplate(engine.url, {query});
-	const body = engine.body ? fillTemplate(engine.body, {query}) : undefined;
+	const tags = engine.queryStyle === 'tags' ? tagQueryString(query) : undefined;
+	const url = fillTemplate(engine.url, {query, tags});
+	const body = engine.body ? fillTemplate(engine.body, {query, tags}) : undefined;
 	const {text} = await httpGet(url, {
 		method: engine.method,
 		body,
 		headers: engine.headers,
-		timeoutMs: engine.timeoutMs,
+		timeoutMs: options.timeoutMs ?? engine.timeoutMs,
 		signal: options.signal,
 		// Recipes are trusted config: a local or private endpoint is allowed.
 		allowPrivate: true,

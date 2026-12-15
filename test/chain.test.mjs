@@ -307,3 +307,57 @@ test('a config pacing override beats the recipe minIntervalMs', async () => {
 		assert.equal(server.requests.length, 2);
 	});
 });
+
+test('a timeout retries once with a shorter query', async () => {
+	pacer.reset();
+	await withServer(
+		{
+			routes: {
+				'/items.json': (url) => {
+					if (url.searchParams.get('q') === 'linear b') return new Promise(() => {});
+					return {
+						body: JSON.stringify({items: [{title: 'short', url: 'https://example.com/short'}]}),
+						headers: {'content-type': 'application/json'},
+					};
+				},
+			},
+		},
+		async (server) => {
+			const slow = engine(server.base, {timeoutMs: 50, onTimeout: {words: 2, timeoutMs: 500}});
+
+			const response = await search([slow], 'linear b', {limit: 3});
+
+			assert.deepEqual(response.results.map((result) => result.title), ['short']);
+			assert.deepEqual(
+				server.requests.map((request) => request.query.get('q')),
+				['linear b', 'linear'],
+			);
+		},
+	);
+});
+
+test('a fallback that also times out is one failure, not a loop', async () => {
+	pacer.reset();
+	await withServer(
+		{routes: {'/items.json': () => new Promise(() => {})}},
+		async (server) => {
+			const slow = engine(server.base, {timeoutMs: 50, onTimeout: {words: 2, timeoutMs: 50}});
+
+			await assert.rejects(() => search([slow], 'linear b', {limit: 3}), /timeout/);
+			assert.equal(server.requests.length, 2);
+		},
+	);
+});
+
+test('a one-word query has no shorter fallback', async () => {
+	pacer.reset();
+	await withServer(
+		{routes: {'/items.json': () => new Promise(() => {})}},
+		async (server) => {
+			const slow = engine(server.base, {timeoutMs: 50, onTimeout: {words: 2, timeoutMs: 500}});
+
+			await assert.rejects(() => search([slow], 'linear', {limit: 3}), /timeout/);
+			assert.equal(server.requests.length, 1);
+		},
+	);
+});

@@ -5,6 +5,10 @@
  * `--check` (used by the scheduled workflow): fail when an enabled category
  * answers with zero results, unless a known-failure entry in
  * `scripts/smoke-known-failures.json` names the case and has not expired.
+ *
+ * `--engines devto,zenodo` runs only those engines (one case each) instead of
+ * the default set; `--query "..."` overrides the query. Explicit engine cases
+ * are informational: they never fail `--check`.
  */
 import {readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
@@ -14,6 +18,19 @@ import {loadConfig} from '../dist/config.js';
 import {loadEngines} from '../dist/recipes.js';
 
 const CHECK = process.argv.includes('--check');
+
+/** The value after `--name`, or undefined. */
+function flag(name) {
+	const index = process.argv.indexOf(name);
+	return index === -1 ? undefined : process.argv[index + 1];
+}
+
+const onlyEngines = flag('--engines')
+	?.split(',')
+	.map((name) => name.trim())
+	.filter(Boolean);
+const query = flag('--query') ?? 'linear b';
+
 const config = loadConfig();
 const engines = loadEngines(config);
 const enabled = engines.filter((engine) => !engine.disabled);
@@ -24,16 +41,19 @@ console.log(`enabled: ${enabled.map((engine) => `${engine.name}(${engine.categor
  * Enabled categories: the cases a release must answer. Explicit engine cases
  * are informational (an opt-in engine degrading is not a release blocker).
  */
-const cases = [
-	{category: 'web', query: 'linear b'},
-	{category: 'academic', query: 'linear b'},
-	{category: 'code', query: 'linear regression'},
-	{category: 'reference', query: 'linear algebra'},
-	{category: 'news', query: 'linear b'},
-	{engines: ['zenodo'], query: 'linear b'},
-	{engines: ['openverse'], query: 'linear'},
-	{engines: ['doaj'], query: 'linear b'},
-];
+const cases = onlyEngines
+	? onlyEngines.map((name) => ({engines: [name], query}))
+	: [
+			{category: 'web', query},
+			{category: 'academic', query},
+			{category: 'code', query: 'linear regression'},
+			{category: 'reference', query: 'linear algebra'},
+			{category: 'news', query},
+			{engines: ['europepmc'], query},
+			{engines: ['zenodo'], query},
+			{engines: ['openverse'], query: 'linear'},
+			{engines: ['doaj'], query},
+		];
 
 const labelOf = (testCase) =>
 	testCase.engines ? `engines=${testCase.engines.join(',')}` : `category=${testCase.category}`;

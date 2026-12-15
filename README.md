@@ -91,20 +91,25 @@ original URL and every redirect hop are also checked by name.
 
 ## Built-in engines
 
-20 recipes ship in `recipes/core/`. Nine are enabled by default; the other eleven
-are present but off until you name them (or clear `disabled`).
+20 recipes ship in `recipes/core/`. Eight are enabled by default; the other
+twelve are present but off until you name them (or clear `disabled`).
 
 | Category | Enabled by default |
 |---|---|
-| `academic` | crossref, europepmc, cyberleninka |
+| `academic` | crossref, cyberleninka |
 | `code` | github, npm, stackexchange |
 | `reference` | openlibrary |
 | `news` | hn |
 | `web` | mwmbl |
 
-Opt-in (add to `engines`, or remove from `disabled`): zenodo, doaj, devto,
-internet archive (`archive`), gitlab, huggingface, nuget, packagist, rubygems,
-dockerhub, openverse.
+Opt-in (add to `engines`, or remove from `disabled`): europepmc, zenodo, doaj,
+devto, internet archive (`archive`), gitlab, huggingface, nuget, packagist,
+rubygems, dockerhub, openverse.
+
+Europe PMC is opt-in because it is slow on multi-word queries: it gets 15 s,
+then one retry with a shorter query at 20 s (see `onTimeout` below). Name it
+explicitly for a deep academic search; the default `academic` chain is Crossref
+plus CyberLeninka.
 
 Which endpoints actually work changes over time; the probe table with reasons
 lives in [`docs/engines.md`](docs/engines.md).
@@ -176,6 +181,36 @@ engine's published rate: GitHub 10/minute is `6000`, Crossref 1/second is
 for that long automatically. A config `"minIntervalMs": {"mwmbl": 2000}`
 overrides the recipe field by engine name.
 
+### Tag-based engines (`queryStyle`)
+
+An engine that searches by tag rather than free text sets `"queryStyle":
+"tags"` and puts `{tags}` in the URL instead of `{query}`. The query is
+reduced to 1–3 key terms — one word stays one tag, two or three words are all
+kept, a longer query keeps its three longest meaningful words (stop words
+dropped) — and rendered as repeated parameters: `?tag=linear&tag=rust`.
+
+```json
+{
+  "name": "devto",
+  "kind": "json",
+  "url": "https://dev.to/api/articles?{tags}",
+  "queryStyle": "tags",
+  "results": ""
+}
+```
+
+dev.to uses this: its API takes several tags with AND logic, and a tag with a
+space 404s, so `linear b` becomes `tag=linear&tag=b`. It stays off by default.
+
+### Timeout fallback (`onTimeout`)
+
+`"onTimeout": {"words": 2, "timeoutMs": 20000}` retries a timed-out query
+once with a shorter prefix — at most `words` words, and always fewer than the
+original — under a fresh budget. A one-word query has no shorter prefix and is
+not retried. Europe PMC uses it: a long query that times out at 15 s is retried
+with a shorter query at 20 s, so a slow engine cannot hold a fan-out slot for
+the whole call.
+
 ### Persisted quotas
 
 A recipe can set `"quota": {"limit": 1000, "window": "month"}` (or
@@ -188,6 +223,12 @@ window, so the next search fails fast with `quota exhausted` instead of
 spending another request. Mwmbl ships with 1000/month; StackExchange with
 300/day. Config overrides: `quota` (per-engine), `quotaFile`, `quotaEnabled`
 defaults to `true`.
+
+The same file records a cooldown: a blocked answer that carries `Retry-After`
+or `X-RateLimit-Reset` parks the engine for that long, and the park survives a
+restart — the next process fails fast with `rate limited` instead of re-hitting
+the engine. Expired parks are pruned on the next write. `quotaEnabled: false`
+turns both the counter and the persisted park off.
 
 ### URL from item fields (`urlTemplate`)
 
@@ -231,6 +272,8 @@ npm install
 npm run build          # tsc -> dist
 npm test               # offline fixture tests, no network
 npm run smoke          # live check against the real engines, needs network
+node scripts/smoke.mjs --engines devto   # one engine, one query
+node scripts/smoke.mjs --engines devto,zenodo --query "linear b"
 node scripts/probe.mjs # one request per recipe: re-verify docs/engines.md rows
 npm run typecheck
 ```
@@ -239,7 +282,9 @@ The offline suite (`test/`) runs every engine and fetch path against a local
 fixture server, so it is deterministic and CI-safe. `npm run smoke` is the live
 check and is not part of the per-push CI: a scheduled workflow
 (`.github/workflows/smoke.yml`, nightly) runs `node scripts/smoke.mjs --check`
-and fails when an enabled category answers with zero results. A known, down
+and fails when an enabled category answers with zero results. Explicit engine
+cases — `--engines devto`, and the opt-in engines in the default set — are
+informational and never fail `--check`. A known, down
 case is listed in `scripts/smoke-known-failures.json` with an expiry date
 (`case`, `until`, `reason`); the entry is ignored once expired, so the case is
 re-checked automatically. `PI_WEBSEARCH_SMOKE_KNOWN_FAILURES` points the list
