@@ -54,6 +54,16 @@ test('a name that resolves to a private address is refused at connect time', asy
 	});
 });
 
+test('the happy-eyeballs lookup path receives the allowed address array', async () => {
+	// Node's autoSelectFamily calls lookup with `all: true` and expects an
+	// array of {address, family}; returning a single address breaks the
+	// connection with "Invalid IP address: undefined".
+	await withServer({routes: {'/page': {body: 'ok'}}}, async (server) => {
+		const result = await httpGet(`http://localhost:${server.port}/page`, {allowPrivate: true});
+		assert.equal(result.text, 'ok');
+	});
+});
+
 test('a blocked answer carries the retry delay from Retry-After', async () => {
 	await withServer(
 		{routes: {'/limited': {status: 429, headers: {'retry-after': '7'}}}},
