@@ -31,6 +31,11 @@ test('disabled names are left out of the loaded set', () => {
 	assert.equal(engines.some((engine) => engine.name === 'crossref'), true);
 });
 
+test('the media category has an enabled engine', () => {
+	const engines = loadEngines({recipes: [], disabled: []});
+	assert.ok(engines.some((engine) => engine.category === 'media' && !engine.disabled));
+});
+
 function recipeDir(recipe) {
 	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-recipes-'));
 	writeFileSync(join(dir, 'bad.json'), JSON.stringify(recipe));

@@ -1,10 +1,10 @@
-import {load} from 'cheerio';
-import {fillItemTemplate, fillTemplate, httpGet, HttpError} from './http.js';
+import type {CheerioAPI} from 'cheerio';
+import {fillTemplate, httpGet, HttpError} from './http.js';
 import {tagQueryString} from './query.js';
-import type {FieldSpec, HtmlEngine, SearchResult} from './types.js';
+import type {EngineResult, FieldSpec, HtmlEngine} from './types.js';
 
 function readField(
-	$: ReturnType<typeof load>,
+	$: CheerioAPI,
 	item: unknown,
 	spec: FieldSpec,
 	baseUrl: string,
@@ -40,7 +40,8 @@ export async function runHtmlEngine(
 	engine: HtmlEngine,
 	query: string,
 	options: {limit: number; signal?: AbortSignal; timeoutMs?: number},
-): Promise<{results: SearchResult[]; skipped: number}> {
+): Promise<{results: EngineResult[]; skipped: number}> {
+	const {load} = await import('cheerio');
 	const tags = engine.queryStyle === 'tags' ? tagQueryString(query) : undefined;
 	const url = fillTemplate(engine.url, {query, tags});
 	const body = engine.body ? fillTemplate(engine.body, {query, tags}) : undefined;
@@ -67,8 +68,8 @@ export async function runHtmlEngine(
 		throw new HttpError('recipe', `${engine.name}: no element matches ready (${engine.ready})`);
 	}
 
-	const limit = Math.min(engine.limit ?? options.limit, options.limit);
-	const results: SearchResult[] = [];
+	const limit = Math.max(1, Math.min(engine.limit ?? options.limit, options.limit));
+	const results: EngineResult[] = [];
 	let skipped = 0;
 	for (const item of $(engine.item).toArray()) {
 		const title = readField($, item, engine.fields.title, finalUrl);

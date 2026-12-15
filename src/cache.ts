@@ -8,17 +8,50 @@ export type CacheOptions = {
 	max?: number;
 };
 
+const DEFAULT_TTL_MS = 5 * 60_000;
+const DEFAULT_MAX = 100;
+
+/** A session-local TTL cache: the oldest entry is evicted first. */
+class TtlCache<T> {
+	private readonly entries = new Map<string, {at: number; value: T}>();
+
+	constructor(
+		private readonly ttlMs: number,
+		private readonly max: number,
+	) {}
+
+	get(key: string): T | undefined {
+		const entry = this.entries.get(key);
+		if (!entry) return undefined;
+		if (Date.now() - entry.at > this.ttlMs) {
+			this.entries.delete(key);
+			return undefined;
+		}
+		return entry.value;
+	}
+
+	set(key: string, value: T): void {
+		this.entries.delete(key); // refresh the recency order
+		this.entries.set(key, {at: Date.now(), value});
+		while (this.entries.size > this.max) {
+			const oldest = this.entries.keys().next();
+			if (oldest.done) break;
+			this.entries.delete(oldest.value);
+		}
+	}
+}
+
 /**
  * A session-local cache of search responses. Identical queries are answered
  * from memory, so repeating a question does not re-hit per-IP quotas
  * (Mwmbl 1000/month, GitHub 10/minute). Not persisted across sessions.
  */
 export class SearchCache {
-	private static readonly DEFAULT_TTL_MS = 5 * 60_000;
-	private static readonly DEFAULT_MAX = 100;
-	private readonly entries = new Map<string, {at: number; response: SearchResponse}>();
+	private readonly cache: TtlCache<SearchResponse>;
 
-	constructor(private readonly options: CacheOptions = {}) {}
+	constructor(options: CacheOptions = {}) {
+		this.cache = new TtlCache(options.ttlMs ?? DEFAULT_TTL_MS, options.max ?? DEFAULT_MAX);
+	}
 
 	/**
 	 * Build the cache key from everything that changes the answer. `category`
@@ -35,33 +68,12 @@ export class SearchCache {
 		return JSON.stringify([query, category ?? '', (engines ?? []).join(','), limit, mode ?? '']);
 	}
 
-	/** The stored response, or `undefined` when absent or older than the TTL. */
 	get(key: string): SearchResponse | undefined {
-		const entry = this.entries.get(key);
-		if (!entry) return undefined;
-		if (Date.now() - entry.at > this.ttlMs()) {
-			this.entries.delete(key);
-			return undefined;
-		}
-		return entry.response;
+		return this.cache.get(key);
 	}
 
 	set(key: string, response: SearchResponse): void {
-		this.entries.delete(key); // refresh the recency order
-		this.entries.set(key, {at: Date.now(), response});
-		while (this.entries.size > this.max()) {
-			const oldest = this.entries.keys().next();
-			if (oldest.done) break;
-			this.entries.delete(oldest.value);
-		}
-	}
-
-	private ttlMs(): number {
-		return this.options.ttlMs ?? SearchCache.DEFAULT_TTL_MS;
-	}
-
-	private max(): number {
-		return this.options.max ?? SearchCache.DEFAULT_MAX;
+		this.cache.set(key, response);
 	}
 }
 
@@ -71,37 +83,17 @@ export class SearchCache {
  * TTL instead of re-hitting the network. Not persisted across sessions.
  */
 export class FetchCache {
-	private static readonly DEFAULT_TTL_MS = 5 * 60_000;
-	private static readonly DEFAULT_MAX = 100;
-	private readonly entries = new Map<string, {at: number; page: Page}>();
+	private readonly cache: TtlCache<Page>;
 
-	constructor(private readonly options: CacheOptions = {}) {}
+	constructor(options: CacheOptions = {}) {
+		this.cache = new TtlCache(options.ttlMs ?? DEFAULT_TTL_MS, options.max ?? DEFAULT_MAX);
+	}
 
 	get(url: string): Page | undefined {
-		const entry = this.entries.get(url);
-		if (!entry) return undefined;
-		if (Date.now() - entry.at > this.ttlMs()) {
-			this.entries.delete(url);
-			return undefined;
-		}
-		return entry.page;
+		return this.cache.get(url);
 	}
 
 	set(url: string, page: Page): void {
-		this.entries.delete(url); // refresh the recency order
-		this.entries.set(url, {at: Date.now(), page});
-		while (this.entries.size > this.max()) {
-			const oldest = this.entries.keys().next();
-			if (oldest.done) break;
-			this.entries.delete(oldest.value);
-		}
-	}
-
-	private ttlMs(): number {
-		return this.options.ttlMs ?? FetchCache.DEFAULT_TTL_MS;
-	}
-
-	private max(): number {
-		return this.options.max ?? FetchCache.DEFAULT_MAX;
+		this.cache.set(url, page);
 	}
 }

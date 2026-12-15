@@ -199,6 +199,17 @@ function requestOnce(
 		const request = (target.protocol === 'https:' ? httpsRequest : httpRequest)(target, options);
 
 		request.on('response', (response) => {
+			const status = response.statusCode ?? 0;
+			const headers = response.headers;
+			const location =
+				typeof headers.location === 'string' ? headers.location : undefined;
+			// A redirect or an error body is never used: drain it, do not buffer it.
+			if (status < 200 || status >= 300) {
+				response.on('end', () => resolve({status, headers, bytes: Buffer.alloc(0), location}));
+				response.on('error', (error) => reject(error));
+				response.resume();
+				return;
+			}
 			const chunks: Buffer[] = [];
 			let size = 0;
 			let failure: Error | undefined;
@@ -214,11 +225,10 @@ function requestOnce(
 			});
 			response.on('end', () => {
 				resolve({
-					status: response.statusCode ?? 0,
-					headers: response.headers,
+					status,
+					headers,
 					bytes: Buffer.concat(chunks),
-					location:
-						typeof response.headers.location === 'string' ? response.headers.location : undefined,
+					location,
 				});
 			});
 			response.on('aborted', () => {
@@ -241,21 +251,31 @@ function requestOnce(
 	});
 }
 
-/** Undo the content encoding the server applied. */
-function decodeBody(bytes: Buffer, encoding: string | string[] | undefined): Buffer {
+/** Undo the content encoding the server applied, capped at `maxBytes`. */
+function decodeBody(
+	bytes: Buffer,
+	encoding: string | string[] | undefined,
+	maxBytes: number,
+): Buffer {
 	const label = (Array.isArray(encoding) ? encoding.join(',') : encoding ?? '').toLowerCase().trim();
 	if (!label || label === 'identity') return bytes;
 	try {
-		if (label === 'gzip' || label === 'x-gzip') return gunzipSync(bytes);
+		if (label === 'gzip' || label === 'x-gzip') {
+			return gunzipSync(bytes, {maxOutputLength: maxBytes});
+		}
 		if (label === 'deflate') {
 			try {
-				return inflateSync(bytes);
-			} catch {
-				return inflateRawSync(bytes);
+				return inflateSync(bytes, {maxOutputLength: maxBytes});
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') throw error;
+				return inflateRawSync(bytes, {maxOutputLength: maxBytes});
 			}
 		}
-		if (label === 'br') return brotliDecompressSync(bytes);
-	} catch {
+		if (label === 'br') return brotliDecompressSync(bytes, {maxOutputLength: maxBytes});
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') {
+			throw new HttpError('transport', `the decompressed response is larger than ${maxBytes} bytes`);
+		}
 		// Leave the body as-is: the caller still sees the raw bytes.
 	}
 	return bytes;
@@ -322,7 +342,7 @@ export async function httpGet(rawUrl: string, options: HttpOptions = {}): Promis
 			continue;
 		}
 
-		const bytes = decodeBody(result.bytes, result.headers['content-encoding']);
+		const bytes = decodeBody(result.bytes, result.headers['content-encoding'], maxBytes);
 		const contentType = String(result.headers['content-type'] ?? '');
 		const finalUrl = current.href;
 
@@ -350,25 +370,9 @@ export async function httpGet(rawUrl: string, options: HttpOptions = {}): Promis
 	}
 }
 
-/** Replace `{query}`, `{tags}`, `{pageno}` and `{lang}` in a template. */
-export function fillTemplate(
-	template: string,
-	values: {query: string; tags?: string; pageno?: number; lang?: string},
-): string {
+/** Replace `{query}` and `{tags}` in a template. */
+export function fillTemplate(template: string, values: {query: string; tags?: string}): string {
 	return template
 		.replaceAll('{query}', encodeURIComponent(values.query))
-		.replaceAll('{tags}', values.tags ?? '')
-		.replaceAll('{pageno}', String(values.pageno ?? 1))
-		.replaceAll('{lang}', values.lang ?? 'en');
-}
-
-/**
- * Replace `{field}` placeholders in a template with top-level values from an
- * item object. Missing or non-scalar fields become empty strings.
- */
-export function fillItemTemplate(template: string, item: Record<string, unknown>): string {
-	return template.replaceAll(/\{([^}]+)\}/g, (_match, key) => {
-		const value = item[key];
-		return value === null || value === undefined ? '' : String(value);
-	});
+		.replaceAll('{tags}', values.tags ?? '');
 }

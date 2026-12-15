@@ -12,7 +12,7 @@ import {withServer} from './helpers/server.mjs';
  * decided entirely by the known-failures list (a temp file, pointed at by
  * PI_WEBSEARCH_SMOKE_KNOWN_FAILURES, never the repo one).
  */
-const CATEGORIES = ['web', 'academic', 'code', 'reference', 'news'];
+const CATEGORIES = ['web', 'academic', 'code', 'reference', 'news', 'media'];
 
 function runSmoke(dir, args) {
 	return new Promise((resolve) => {
@@ -75,12 +75,12 @@ test('--check exits 0 while every failing category has an unexpired known failur
 test('an expired known failure is ignored and the category is checked again', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-smoke-'));
 	fixture(dir);
-	// Four of the five categories are covered; `news` has an expired entry.
+	// Every category is covered except `news`, which has an expired entry.
 	writeFileSync(
 		join(dir, 'known.json'),
 		JSON.stringify({
 			failures: [
-				...CATEGORIES.slice(0, 4).map((category) => ({case: `category=${category}`, until: '2030-01-01', reason: 'offline test'})),
+				...CATEGORIES.filter((category) => category !== 'news').map((category) => ({case: `category=${category}`, until: '2030-01-01', reason: 'offline test'})),
 				{case: 'category=news', until: '2020-01-01', reason: 'stale'},
 			],
 		}),

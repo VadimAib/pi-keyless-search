@@ -101,6 +101,21 @@ test('a body over the cap is refused while it streams', async () => {
 	});
 });
 
+test('a decompressed body over the cap is refused', async () => {
+	// ~200 KB of text compresses to a few hundred bytes, so the streaming cap
+	// does not fire; the decompression cap must.
+	const bomb = gzipSync(Buffer.alloc(200_000, 0x41));
+	await withServer(
+		{routes: {'/bomb': {body: bomb, headers: {'content-encoding': 'gzip', 'content-type': 'text/plain'}}}},
+		async (server) => {
+			await assert.rejects(
+				httpGet(`${server.base}/bomb`, {allowPrivate: true, maxBytes: 10_000}),
+				/decompressed response is larger than 10000 bytes/,
+			);
+		},
+	);
+});
+
 test('private address ranges are recognised, public ones are not', () => {
 	for (const address of [
 		'127.0.0.1',

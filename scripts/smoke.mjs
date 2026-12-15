@@ -49,9 +49,9 @@ const cases = onlyEngines
 			{category: 'code', query: 'linear regression'},
 			{category: 'reference', query: 'linear algebra'},
 			{category: 'news', query},
+			{category: 'media', query: 'linear'},
 			{engines: ['europepmc'], query},
 			{engines: ['zenodo'], query},
-			{engines: ['openverse'], query: 'linear'},
 			{engines: ['doaj'], query},
 		];
 

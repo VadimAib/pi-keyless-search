@@ -1,6 +1,6 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, isAbsolute, join, resolve} from 'node:path';
 
 export type Config = {
 	/** Default category when the tool call names none. */
@@ -82,11 +82,16 @@ export function loadConfig(): Config {
 	}
 	const pick = <T>(key: string, fallback: T): T =>
 		file[key] === undefined ? fallback : (file[key] as T);
+	// A relative recipe directory is relative to the config file, not the cwd,
+	// so the same config points at the same recipes from any launch directory.
+	const recipes = pick<string[]>('recipes', DEFAULTS.recipes).map((dir) =>
+		isAbsolute(dir) ? dir : resolve(dirname(path), dir),
+	);
 	return {
 		category: pick('category', DEFAULTS.category),
 		limit: pick('limit', DEFAULTS.limit),
 		timeoutMs: pick('timeoutMs', DEFAULTS.timeoutMs),
-		recipes: pick('recipes', DEFAULTS.recipes),
+		recipes,
 		engines: pick('engines', undefined),
 		disabled: pick('disabled', DEFAULTS.disabled),
 		mode: file.mode === 'all' || file.mode === 'first' ? file.mode : undefined,

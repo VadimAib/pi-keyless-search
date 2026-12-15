@@ -79,7 +79,18 @@ export class QuotaStore {
 
 	/** How long the engine is still parked, in ms; 0 when it is free. */
 	parkedUntil(name: string): number {
-		return Math.max(0, (this.read().cooldowns[name] ?? 0) - this.now());
+		return this.parked()[name] ?? 0;
+	}
+
+	/** Remaining park per engine, in ms: one file read for a whole search. */
+	parked(): Record<string, number> {
+		const now = this.now();
+		const remaining: Record<string, number> = {};
+		for (const [name, until] of Object.entries(this.read().cooldowns)) {
+			const left = until - now;
+			if (left > 0) remaining[name] = left;
+		}
+		return remaining;
 	}
 
 	private read(): State {
@@ -154,6 +165,8 @@ export function quotaGate(
 	overrides: Record<string, Quota> = {},
 ): QuotaGate | undefined {
 	if (!store) return undefined;
+	// One file read per search; `park` keeps the snapshot current.
+	const parked = store.parked();
 	return {
 		reserve(engine) {
 			const quota = overrides[engine.name] ?? engine.quota;
@@ -167,9 +180,10 @@ export function quotaGate(
 		},
 		park(engine, ms) {
 			store.park(engine.name, ms);
+			parked[engine.name] = Math.max(parked[engine.name] ?? 0, ms);
 		},
 		parkedUntil(engine) {
-			return store.parkedUntil(engine.name);
+			return parked[engine.name] ?? 0;
 		},
 	};
 }

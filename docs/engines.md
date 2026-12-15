@@ -30,7 +30,7 @@ verdict list).
 | Internet Archive | reference | — | `response/docs` |
 | HN (Algolia) | news | — | `hits` |
 | dev.to | news | — | array at root; searches by `tag`, not full text. The runner reduces a query to 1–3 tags (`queryStyle: "tags"`): `linear b` → `tag=linear&tag=b` (AND). Still off by default |
-| Openverse | media | — | `results` |
+| Openverse | media | — | `results`; enabled by default since 2026-12-15 (the only `media` engine) |
 
 ## Does not work: do not retry without a new reason
 

@@ -4,7 +4,7 @@ import {HttpError} from './http.js';
 import {pacer} from './pace.js';
 import {firstWords} from './query.js';
 import type {QuotaGate} from './quota.js';
-import type {Engine, EngineFailure, SearchResponse} from './types.js';
+import type {Engine, EngineFailure, EngineResult, SearchResponse, SearchResult} from './types.js';
 
 export type SearchOptions = {
 	/** Restrict the chain to one category (`web`, `academic`, `code`, ...). */
@@ -29,7 +29,7 @@ export type SearchOptions = {
 export const FAN_OUT_CONCURRENCY = 3;
 
 type EngineAnswer = {
-	results: {title: string; url: string; snippet?: string}[];
+	results: EngineResult[];
 	skipped: number;
 };
 
@@ -104,17 +104,33 @@ function failureReason(engine: Engine, error: unknown): string {
 /**
  * Pick the chain: an explicit engine list keeps the caller's order; a
  * category runs its enabled engines by `order` (default 100), ties broken by
- * name.
+ * name. Names that match no engine are returned separately, so the caller can
+ * report them instead of dropping them silently.
  */
-function pickChain(engines: Engine[], options: SearchOptions): Engine[] {
+function pickChain(
+	engines: Engine[],
+	options: SearchOptions,
+): {chain: Engine[]; unknown: string[]} {
 	if (options.engines?.length) {
-		return options.engines
-			.map((name) => engines.find((engine) => engine.name === name))
-			.filter((engine): engine is Engine => engine !== undefined);
+		const byName = new Map(engines.map((engine) => [engine.name, engine]));
+		const chain: Engine[] = [];
+		const unknown: string[] = [];
+		for (const name of options.engines) {
+			const engine = byName.get(name);
+			if (!engine) {
+				if (!unknown.includes(name)) unknown.push(name);
+			} else if (!chain.includes(engine)) {
+				chain.push(engine);
+			}
+		}
+		return {chain, unknown};
 	}
-	return engines
-		.filter((engine) => !engine.disabled && (!options.category || engine.category === options.category))
-		.sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.name.localeCompare(b.name));
+	return {
+		chain: engines
+			.filter((engine) => !engine.disabled && (!options.category || engine.category === options.category))
+			.sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.name.localeCompare(b.name)),
+		unknown: [],
+	};
 }
 
 /**
@@ -125,13 +141,14 @@ function pickChain(engines: Engine[], options: SearchOptions): Engine[] {
  */
 async function searchFirst(
 	chain: Engine[],
+	unknown: string[],
 	query: string,
 	limit: number,
 	signal: AbortSignal | undefined,
 	gate: QuotaGate | undefined,
 	pacing: Record<string, number> | undefined,
 ): Promise<SearchResponse> {
-	const failures: EngineFailure[] = [];
+	const failures: EngineFailure[] = unknown.map((name) => ({engine: name, reason: 'no such engine'}));
 	let skipped = 0;
 	for (const engine of chain) {
 		signal?.throwIfAborted();
@@ -159,6 +176,7 @@ async function searchFirst(
 /** Search in `all` mode: run every engine, cap the concurrency, merge. */
 async function searchAll(
 	chain: Engine[],
+	unknown: string[],
 	query: string,
 	limit: number,
 	signal: AbortSignal | undefined,
@@ -166,7 +184,9 @@ async function searchAll(
 	pacing: Record<string, number> | undefined,
 ): Promise<SearchResponse> {
 	const answers: (EngineAnswer | undefined)[] = new Array(chain.length);
-	const failures: EngineFailure[] = [];
+	// Indexed by chain position, so the reported order does not depend on which
+	// engine answered first.
+	const failures: (EngineFailure | undefined)[] = new Array(chain.length);
 	let skipped = 0;
 	let next = 0;
 
@@ -179,7 +199,7 @@ async function searchAll(
 				answers[index] = answer;
 				skipped += answer.skipped;
 			} catch (error) {
-				failures.push({engine: engine.name, reason: failureReason(engine, error)});
+				failures[index] = {engine: engine.name, reason: failureReason(engine, error)};
 			}
 		}
 	};
@@ -196,19 +216,23 @@ async function searchAll(
 	for (let index = 0; index < chain.length; index++) {
 		const answer = answers[index];
 		if (answer !== undefined && answer.results.length === 0) {
-			failures.push({engine: chain[index].name, reason: 'no results'});
+			failures[index] = {engine: chain[index].name, reason: 'no results'};
 		}
 	}
+	const ordered: EngineFailure[] = [
+		...unknown.map((name) => ({engine: name, reason: 'no such engine'})),
+		...failures.filter((failure): failure is EngineFailure => failure !== undefined),
+	];
 	if (contributing.length === 0) {
 		throw new Error(
-			`every engine failed: ${failures.map((failure) => `${failure.engine} (${failure.reason})`).join('; ')}`,
+			`every engine failed: ${ordered.map((failure) => `${failure.engine} (${failure.reason})`).join('; ')}`,
 		);
 	}
 
 	return {
 		results: mergeRoundRobin(chain, answers, limit),
 		engines: contributing.map((engine) => engine.name),
-		failures,
+		failures: ordered,
 		skipped,
 	};
 }
@@ -222,9 +246,9 @@ function mergeRoundRobin(
 	chain: Engine[],
 	answers: (EngineAnswer | undefined)[],
 	limit: number,
-): {title: string; url: string; snippet?: string; engine: string}[] {
+): SearchResult[] {
 	const seen = new Set<string>();
-	const merged: {title: string; url: string; snippet?: string; engine: string}[] = [];
+	const merged: SearchResult[] = [];
 	for (let rank = 0; ; rank++) {
 		let took = false;
 		for (let index = 0; index < chain.length; index++) {
@@ -242,11 +266,12 @@ function mergeRoundRobin(
 	return merged;
 }
 
-/** Lowercased scheme and host, no fragment, no trailing slash. */
+/** Lowercased scheme and host, no fragment, no trailing slash. Path and query
+ * keep their case: they can be case-sensitive. */
 function normalizeUrl(raw: string): string {
 	try {
 		const url = new URL(raw);
-		return `${url.protocol}//${url.hostname}${url.pathname.replace(/\/$/, '')}${url.search}`.toLowerCase();
+		return `${url.protocol}//${url.hostname}${url.pathname.replace(/\/$/, '')}${url.search}`;
 	} catch {
 		return raw;
 	}
@@ -257,8 +282,9 @@ export async function search(
 	query: string,
 	options: SearchOptions = {},
 ): Promise<SearchResponse> {
-	const limit = options.limit ?? 10;
-	const chain = pickChain(engines, options);
+	const requested = options.limit ?? 10;
+	const limit = Number.isFinite(requested) ? Math.max(1, Math.trunc(requested)) : 10;
+	const {chain, unknown} = pickChain(engines, options);
 
 	if (chain.length === 0) {
 		throw new Error(
@@ -270,6 +296,6 @@ export async function search(
 
 	const mode = options.mode ?? (options.engines?.length ? 'first' : 'all');
 	return mode === 'first'
-		? searchFirst(chain, query, limit, options.signal, options.quota, options.pacing)
-		: searchAll(chain, query, limit, options.signal, options.quota, options.pacing);
+		? searchFirst(chain, unknown, query, limit, options.signal, options.quota, options.pacing)
+		: searchAll(chain, unknown, query, limit, options.signal, options.quota, options.pacing);
 }

@@ -91,8 +91,8 @@ original URL and every redirect hop are also checked by name.
 
 ## Built-in engines
 
-20 recipes ship in `recipes/core/`. Eight are enabled by default; the other
-twelve are present but off until you name them (or clear `disabled`).
+20 recipes ship in `recipes/core/`. Nine are enabled by default; the other
+eleven are present but off until you name them (or clear `disabled`).
 
 | Category | Enabled by default |
 |---|---|
@@ -100,11 +100,12 @@ twelve are present but off until you name them (or clear `disabled`).
 | `code` | github, npm, stackexchange |
 | `reference` | openlibrary |
 | `news` | hn |
+| `media` | openverse |
 | `web` | mwmbl |
 
 Opt-in (add to `engines`, or remove from `disabled`): europepmc, zenodo, doaj,
 devto, internet archive (`archive`), gitlab, huggingface, nuget, packagist,
-rubygems, dockerhub, openverse.
+rubygems, dockerhub.
 
 Europe PMC is opt-in because it is slow on multi-word queries: it gets 15 s,
 then one retry with a shorter query at 20 s (see `onTimeout` below). Name it

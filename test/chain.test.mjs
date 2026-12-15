@@ -361,3 +361,62 @@ test('a one-word query has no shorter fallback', async () => {
 		},
 	);
 });
+
+test('failures are reported in chain order, not completion order', async () => {
+	await withServer(
+		{
+			routes: {
+				'/slow.json': () =>
+					new Promise((resolve) =>
+						setTimeout(() => resolve({status: 500, body: 'x'}), 100),
+					),
+				'/fast.json': {status: 404},
+			},
+		},
+		async (server) => {
+			const slow = engine(server.base, {name: 'slow', url: `${server.base}/slow.json?q={query}`});
+			const fast = engine(server.base, {name: 'fast', url: `${server.base}/fast.json?q={query}`});
+
+			await assert.rejects(
+				() => search([slow, fast], 'linear b', {engines: ['slow', 'fast'], mode: 'all', limit: 3}),
+				(error) => error.message.indexOf('slow (') < error.message.indexOf('fast ('),
+			);
+		},
+	);
+});
+
+test('a limit below one is clamped to one', async () => {
+	await withServer({}, async (server) => {
+		const response = await search([engine(server.base)], 'linear b', {limit: 0});
+		assert.equal(response.results.length, 1);
+	});
+});
+
+test('an unknown engine name is reported, not silently dropped', async () => {
+	await withServer({}, async (server) => {
+		const response = await search([engine(server.base)], 'linear b', {
+			engines: ['fixture', 'nope'],
+			limit: 3,
+		});
+		assert.deepEqual(response.engines, ['fixture']);
+		assert.deepEqual(response.failures, [{engine: 'nope', reason: 'no such engine'}]);
+	});
+});
+
+test('urls that differ only in path case are not deduplicated', async () => {
+	const json = (items) => ({body: JSON.stringify({items}), headers: {'content-type': 'application/json'}});
+	await withServer(
+		{routes: {
+			'/a.json': json([{title: 'upper', url: 'https://example.com/Case'}]),
+			'/b.json': json([{title: 'lower', url: 'https://example.com/case'}]),
+		}},
+		async (server) => {
+			const a = engine(server.base, {name: 'a', url: `${server.base}/a.json?q={query}`});
+			const b = engine(server.base, {name: 'b', url: `${server.base}/b.json?q={query}`});
+
+			const response = await search([a, b], 'linear b', {limit: 10, category: 'web'});
+
+			assert.deepEqual(response.results.map((result) => result.title), ['upper', 'lower']);
+		},
+	);
+});

@@ -83,17 +83,27 @@ function storeFor(config: Config): QuotaStore | undefined {
 	return sharedQuota;
 }
 
-/** Session-local: one cache for the whole extension process. */
+/** Session-local: one cache per TTL/size pair; recreated when the config changes. */
 let sharedCache: SearchCache | undefined;
+let sharedCacheKey: string | undefined;
 function cacheFor(config: Config): SearchCache {
-	sharedCache ??= new SearchCache({ttlMs: config.cacheTtlMs, max: config.cacheMax});
+	const key = `${config.cacheTtlMs}:${config.cacheMax}`;
+	if (!sharedCache || sharedCacheKey !== key) {
+		sharedCache = new SearchCache({ttlMs: config.cacheTtlMs, max: config.cacheMax});
+		sharedCacheKey = key;
+	}
 	return sharedCache;
 }
 
-/** Session-local: one page cache for the whole extension process. */
+/** Session-local: one page cache per TTL/size pair; recreated when the config changes. */
 let sharedFetchCache: FetchCache | undefined;
+let sharedFetchCacheKey: string | undefined;
 function fetchCacheFor(config: Config): FetchCache {
-	sharedFetchCache ??= new FetchCache({ttlMs: config.cacheTtlMs, max: config.cacheMax});
+	const key = `${config.cacheTtlMs}:${config.cacheMax}`;
+	if (!sharedFetchCache || sharedFetchCacheKey !== key) {
+		sharedFetchCache = new FetchCache({ttlMs: config.cacheTtlMs, max: config.cacheMax});
+		sharedFetchCacheKey = key;
+	}
 	return sharedFetchCache;
 }
 
@@ -117,41 +127,41 @@ export default function (pi: ExtensionAPI) {
 		name: 'web_search',
 		label: 'Web Search',
 		description:
-			'Search the web through keyless engines (Crossref, Europe PMC, npm, StackExchange, GitHub, Open Library, Hacker News, Mwmbl). Pick a category for academic, code, reference or news results.',
-			promptSnippet: 'Search the web through keyless engines; results name their source URL',
-			promptGuidelines: [
-				'Use web_search before answering factual, current or technical questions; do not rely on the model alone for things you can check.',
-				'Pass a category to web_search when the question is academic, about code, about books or references, or about news.',
-				'For deep academic search, use web_search with engines: ["europepmc"] explicitly — it may take longer and falls back to a simplified query on timeout.',
-				'devto searches by tags: name it in web_search engines and use 1–3 key terms.',
-				'Cite the URLs that web_search returned in the answer, so the user can check the claims.',
-			],
+			'Search the web through keyless engines; pick a category for academic, code, reference, news or media results.',
+		promptSnippet: 'Search the web through keyless engines; results name their source URL',
+		promptGuidelines: [
+			'Use web_search before answering factual, current or technical questions; do not rely on the model alone for things you can check.',
+			'Pass a category to web_search when the question is academic, about code, about books or references, or about news.',
+			'For deep academic search, use web_search with engines: ["europepmc"] explicitly — it may take longer and falls back to a simplified query on timeout.',
+			'devto searches by tags: name it in web_search engines and use 1–3 key terms.',
+			'Cite the URLs that web_search returned in the answer, so the user can check the claims.',
+		],
 		parameters: SEARCH_PARAMETERS,
 		async execute(_toolCallId, params, signal) {
-			const config = loadConfig();
 			const query = String(params.query ?? '').trim();
 			if (!query) return text('web_search: the query is empty');
-			const category = typeof params.category === 'string' ? params.category : config.category;
-			const engines = Array.isArray(params.engines)
-				? params.engines.map(String)
-				: config.engines;
-			const limit = typeof params.limit === 'number' ? params.limit : config.limit;
-			const mode =
-			params.mode === 'all' || params.mode === 'first' ? params.mode : config.mode;
-
-			const cacheKey = SearchCache.key(query, category, engines, limit, mode);
-			const cached = cacheFor(config).get(cacheKey);
-			if (cached) {
-				return text(renderSearch(cached), {
-					cached: true,
-					engines: cached.engines,
-					count: cached.results.length,
-					failures: cached.failures,
-					skipped: cached.skipped,
-				});
-			}
-
 			try {
+				const config = loadConfig();
+				const category = typeof params.category === 'string' ? params.category : config.category;
+				const engines = Array.isArray(params.engines)
+					? params.engines.map(String)
+					: config.engines;
+				const limit = typeof params.limit === 'number' ? params.limit : config.limit;
+				const mode =
+					params.mode === 'all' || params.mode === 'first' ? params.mode : config.mode;
+
+				const cacheKey = SearchCache.key(query, category, engines, limit, mode);
+				const cached = cacheFor(config).get(cacheKey);
+				if (cached) {
+					return text(renderSearch(cached), {
+						cached: true,
+						engines: cached.engines,
+						count: cached.results.length,
+						failures: cached.failures,
+						skipped: cached.skipped,
+					});
+				}
+
 				const response = await search(loadEngines(config), query, {
 					category,
 					engines,
@@ -177,30 +187,30 @@ export default function (pi: ExtensionAPI) {
 		label: 'Web Fetch',
 		description:
 			'Fetch a web page and return its readable text: HTML is stripped to text, plain text and JSON are returned as-is, PDFs are text-extracted. Refuses private hosts (localhost, 10/8, 192.168/16, ...) at connect time.',
-			promptSnippet: 'Fetch a web page and return its readable text',
-			promptGuidelines: [
-				'Use web_fetch when a web_search result’s snippet is not enough to answer the question.',
-				'Do not call web_fetch twice for the same URL in one session; reuse the text it returned.',
-				'web_fetch reads HTML, plain text, JSON and PDF; a scanned PDF has no text layer and will say so.',
-			],
+		promptSnippet: 'Fetch a web page and return its readable text',
+		promptGuidelines: [
+			'Use web_fetch when a web_search result’s snippet is not enough to answer the question.',
+			'Do not call web_fetch twice for the same URL in one session; reuse the text it returned.',
+			'web_fetch reads HTML, plain text, JSON and PDF; a scanned PDF has no text layer and will say so.',
+		],
 		parameters: FETCH_PARAMETERS,
 		async execute(_toolCallId, params, signal) {
-			const config = loadConfig();
 			const url = String(params.url ?? '').trim();
 			if (!url) return text('web_fetch: the url is empty');
-			const cache = fetchCacheFor(config);
-			const hit = cache.get(url);
-			if (hit) {
-				return text(renderPage(hit), {
-					cached: true,
-					url: hit.url,
-					title: hit.title,
-					contentType: hit.contentType,
-					kind: hit.kind,
-					truncated: hit.truncated,
-				});
-			}
 			try {
+				const config = loadConfig();
+				const cache = fetchCacheFor(config);
+				const hit = cache.get(url);
+				if (hit) {
+					return text(renderPage(hit), {
+						cached: true,
+						url: hit.url,
+						title: hit.title,
+						contentType: hit.contentType,
+						kind: hit.kind,
+						truncated: hit.truncated,
+					});
+				}
 				const page = await fetchPage(url, {
 					timeoutMs: config.timeoutMs,
 					signal,

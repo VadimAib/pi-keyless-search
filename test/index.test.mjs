@@ -118,3 +118,18 @@ test('skipped items are reported in web_search details', async () => {
 	});
 	delete process.env.PI_WEBSEARCH_CONFIG;
 });
+
+test('a corrupt config is a text error, not a thrown exception', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-test-'));
+	const path = join(dir, 'config.json');
+	writeFileSync(path, '{nope');
+	process.env.PI_WEBSEARCH_CONFIG = path;
+
+	const tools = [];
+	ext({registerTool: (definition) => tools.push(definition)});
+	const webSearch = tools.find((tool) => tool.name === 'web_search');
+
+	const result = await webSearch.execute('1', {query: 'x'});
+	assert.match(result.content[0].text, /^web_search: .*cannot read/);
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});

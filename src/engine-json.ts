@@ -1,7 +1,7 @@
-import {fillItemTemplate, fillTemplate, httpGet, HttpError} from './http.js';
+import {fillTemplate, httpGet, HttpError} from './http.js';
 import {getPath, getString} from './path.js';
 import {tagQueryString} from './query.js';
-import type {FieldSpec, JsonEngine, SearchResult} from './types.js';
+import type {EngineResult, FieldSpec, JsonEngine} from './types.js';
 
 /** JSON APIs often return HTML fragments (highlighting, abstracts): strip them. */
 function stripHtml(value: string): string {
@@ -53,7 +53,7 @@ export async function runJsonEngine(
 	engine: JsonEngine,
 	query: string,
 	options: {limit: number; signal?: AbortSignal; timeoutMs?: number},
-): Promise<{results: SearchResult[]; skipped: number}> {
+): Promise<{results: EngineResult[]; skipped: number}> {
 	const tags = engine.queryStyle === 'tags' ? tagQueryString(query) : undefined;
 	const url = fillTemplate(engine.url, {query, tags});
 	const body = engine.body ? fillTemplate(engine.body, {query, tags}) : undefined;
@@ -79,8 +79,8 @@ export async function runJsonEngine(
 		throw new HttpError('recipe', `${engine.name}: no array at "${engine.results}"`);
 	}
 
-	const limit = Math.min(engine.limit ?? options.limit, options.limit);
-	const results: SearchResult[] = [];
+	const limit = Math.max(1, Math.min(engine.limit ?? options.limit, options.limit));
+	const results: EngineResult[] = [];
 	let skipped = 0;
 	for (const item of items) {
 		if (typeof item !== 'object' || item === null) {

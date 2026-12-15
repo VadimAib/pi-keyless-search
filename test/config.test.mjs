@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {test} from 'node:test';
 import {loadConfig, configPath} from '../dist/config.js';
 
@@ -42,12 +42,12 @@ test('defaults apply when no config file exists', () => {
 
 test('a config file overrides the defaults', () => {
 	withConfigJson(
-		JSON.stringify({limit: 5, category: 'academic', recipes: ['d:\\r'], disabled: ['mwmbl'], mode: 'first', cacheTtlMs: 60_000, cacheMax: 7, engines: ['zenodo'], pdfMaxPages: 5, quotaEnabled: false, quotaFile: 'd:\\q.json', quota: {mwmbl: {limit: 10, window: 'day'}}, minIntervalMs: {mwmbl: 2000}}),
+		JSON.stringify({limit: 5, category: 'academic', recipes: ['/abs/r'], disabled: ['mwmbl'], mode: 'first', cacheTtlMs: 60_000, cacheMax: 7, engines: ['zenodo'], pdfMaxPages: 5, quotaEnabled: false, quotaFile: 'd:\\q.json', quota: {mwmbl: {limit: 10, window: 'day'}}, minIntervalMs: {mwmbl: 2000}}),
 		() => {
 			const config = loadConfig();
 			assert.equal(config.limit, 5);
 			assert.equal(config.category, 'academic');
-			assert.deepEqual(config.recipes, ['d:\\r']);
+			assert.deepEqual(config.recipes, ['/abs/r']);
 			assert.deepEqual(config.disabled, ['mwmbl']);
 			assert.equal(config.mode, 'first');
 			assert.equal(config.cacheTtlMs, 60_000);
@@ -67,6 +67,13 @@ test('unknown fields are dropped, including the retired searxngUrl', () => {
 		const config = loadConfig();
 		assert.equal(config.limit, 3);
 		assert.equal('searxngUrl' in config, false);
+	});
+});
+
+test('a relative recipes path is resolved against the config file directory', () => {
+	withConfigJson(JSON.stringify({recipes: ['./my-recipes']}), (path) => {
+		const config = loadConfig();
+		assert.deepEqual(config.recipes, [join(dirname(path), 'my-recipes')]);
 	});
 });
 

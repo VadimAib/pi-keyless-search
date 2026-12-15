@@ -85,12 +85,16 @@ export type HtmlEngine = EngineBase & {
 
 export type Engine = JsonEngine | HtmlEngine;
 
-export type SearchResult = {
+/** One hit as an engine returns it, before the chain names the engine. */
+export type EngineResult = {
 	title: string;
 	url: string;
 	snippet?: string;
+};
+
+export type SearchResult = EngineResult & {
 	/** The engine that produced this result (attached by the chain). */
-	engine?: string;
+	engine: string;
 };
 
 export type EngineFailure = {
@@ -100,7 +104,7 @@ export type EngineFailure = {
 
 export type SearchResponse = {
 	results: SearchResult[];
-	/** Every engine that contributed results, in the order they answered. */
+	/** Every engine that contributed results, in chain order. */
 	engines: string[];
 	failures: EngineFailure[];
 	/** Items skipped because a required field was missing (summed across engines). */

@@ -21,11 +21,12 @@ export class Pacer {
 		const now = Date.now();
 		const readyAt = Math.max(this.nextAt.get(name) ?? 0, this.cooldownUntil.get(name) ?? 0);
 		const delay = readyAt - now;
-		if (minIntervalMs > 0) this.nextAt.set(name, Math.max(now, readyAt) + minIntervalMs);
-		if (delay <= 0) return;
+		// A fast-fail must not consume the next pacing slot.
 		if (delay > Pacer.MAX_WAIT_MS) {
 			throw new Error(`rate limited: ${name} may be called again in ${Math.ceil(delay / 1000)} s`);
 		}
+		if (minIntervalMs > 0) this.nextAt.set(name, Math.max(now, readyAt) + minIntervalMs);
+		if (delay <= 0) return;
 		await sleep(delay, signal);
 	}
 
