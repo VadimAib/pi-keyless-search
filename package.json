@@ -23,7 +23,9 @@
     "LICENSE"
   ],
   "pi": {
-    "extensions": ["./src/index.ts"]
+    "extensions": [
+      "./src/index.ts"
+    ]
   },
   "scripts": {
     "build": "tsc --outDir dist --noEmit false",
@@ -35,7 +37,8 @@
     "node": ">=22"
   },
   "dependencies": {
-    "cheerio": "^1.0.0"
+    "cheerio": "^1.0.0",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

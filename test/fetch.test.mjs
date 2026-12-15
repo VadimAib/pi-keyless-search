@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {deflateSync} from 'node:zlib';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {assertPublicUrl, fetchPage} from '../dist/fetch.js';
 import {withServer} from './helpers/server.mjs';
@@ -207,6 +208,34 @@ test('a binary body is refused with its type named', async () => {
 	);
 });
 
+test('an encrypted PDF with an empty user password is text-extracted', async () => {
+	// The fixture is orimi.com/pdf-test.pdf: RC4-encrypted, empty user password,
+	// no ToUnicode CMap. The hand-rolled extractor produced nothing from it;
+	// unpdf's real object model does.
+	const body = readFileSync(new URL('./fixtures/encrypted.pdf', import.meta.url));
+	await withServer(
+		{routes: {'/encrypted.pdf': {body, headers: {'content-type': 'application/pdf'}}}},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/encrypted.pdf`, {allowPrivate: true});
+			assert.equal(page.kind, 'pdf');
+			assert.match(page.text, /PDF Test File/);
+		},
+	);
+});
+
+test('pdfMaxPages caps how many pages of a PDF are read', async () => {
+	const body = pdf(['BT (First page) Tj ET', 'BT (Second page) Tj ET', 'BT (Third page) Tj ET']);
+	await withServer(
+		{routes: {'/multi.pdf': {body, headers: {'content-type': 'application/pdf'}}}},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/multi.pdf`, {allowPrivate: true, pdfMaxPages: 2});
+			assert.match(page.text, /First page/);
+			assert.match(page.text, /Second page/);
+			assert.doesNotMatch(page.text, /Third page/);
+		},
+	);
+});
+
 test('an octet-stream body without NUL bytes is read as text', async () => {
 	await withServer(
 		{routes: {'/file': {body: 'plain bytes', headers: {'content-type': 'application/octet-stream'}}}},
@@ -218,15 +247,38 @@ test('an octet-stream body without NUL bytes is read as text', async () => {
 	);
 });
 
-/** A minimal PDF with one content stream; `flate` compresses it. */
+/** A minimal PDF with one content stream per entry; `flate` compresses them.
+ * Every text-showing page gets a default font resource and a `Tf` operator,
+ * which pdfjs requires before a text rendering operator. */
 function pdf(content, {flate = false} = {}) {
-	const data = flate ? deflateSync(Buffer.from(content, 'latin1')) : Buffer.from(content, 'latin1');
-	const filter = flate ? '/Filter /FlateDecode ' : '';
-	const head =
-		'%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n' +
-		'2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n' +
-		'3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n' +
-		`4 0 obj\n<< ${filter}/Length ${data.length} >>\nstream\n`;
-	const tail = '\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n';
-	return Buffer.concat([Buffer.from(head, 'latin1'), data, Buffer.from(tail, 'latin1')]);
+	const pages = (Array.isArray(content) ? content : [content]).map((text) =>
+		/\bTj\b|\bTJ\b/.test(text) && !/\bTf\b/.test(text)
+			? text.replace('BT ', 'BT /F1 12 Tf 72 720 Td ', 1)
+			: text,
+	);
+	const objects = [];
+	let nextId = 1;
+	const catalogId = nextId++;
+	const pagesId = nextId++;
+	const fontId = nextId++;
+	const pageIds = pages.map(() => nextId++);
+	const contentIds = pages.map(() => nextId++);
+	const kids = pageIds.map((id) => `${id} 0 R`).join(' ');
+	objects.push(`%PDF-1.4\n${catalogId} 0 obj\n<< /Type /Catalog /Pages ${pagesId} 0 R >>\nendobj\n`);
+	objects.push(`${pagesId} 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>\nendobj\n`);
+	objects.push(`${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n`);
+	pages.forEach((text, i) => {
+		const data = flate ? deflateSync(Buffer.from(text, 'latin1')) : Buffer.from(text, 'latin1');
+		const filter = flate ? '/Filter /FlateDecode ' : '';
+		objects.push(
+			`${pageIds[i]} 0 obj\n<< /Type /Page /Parent ${pagesId} 0 R /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentIds[i]} 0 R >>\nendobj\n`,
+		);
+		objects.push(`${contentIds[i]} 0 obj\n<< ${filter}/Length ${data.length} >>\nstream\n`);
+		objects.push(data);
+		objects.push('\nendstream\nendobj\n');
+	});
+	const tail = 'trailer\n<< /Root ' + catalogId + ' 0 R >>\n%%EOF\n';
+	return Buffer.concat(
+		[...objects.map((o) => (Buffer.isBuffer(o) ? o : Buffer.from(o, 'latin1'))), Buffer.from(tail, 'latin1')],
+	);
 }

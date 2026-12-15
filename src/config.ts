@@ -21,6 +21,8 @@ export type Config = {
 	cacheTtlMs: number;
 	/** How many search answers the cache keeps. Default 100. */
 	cacheMax: number;
+	/** How many pages of a fetched PDF are read. Default 20, capped at 20. */
+	pdfMaxPages: number;
 };
 
 export const DEFAULTS: Config = {
@@ -31,6 +33,7 @@ export const DEFAULTS: Config = {
 	disabled: [],
 	cacheTtlMs: 5 * 60_000,
 	cacheMax: 100,
+	pdfMaxPages: 20,
 };
 
 /**
@@ -80,5 +83,6 @@ export function loadConfig(): Config {
 		mode: file.mode === 'all' || file.mode === 'first' ? file.mode : undefined,
 		cacheTtlMs: pick('cacheTtlMs', DEFAULTS.cacheTtlMs),
 		cacheMax: pick('cacheMax', DEFAULTS.cacheMax),
+		pdfMaxPages: pick('pdfMaxPages', DEFAULTS.pdfMaxPages),
 	};
 }

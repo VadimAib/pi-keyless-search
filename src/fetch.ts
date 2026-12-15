@@ -156,10 +156,10 @@ function titleFromUrl(url: URL): string {
 
 /** Fetch a page and return its readable text, with a size cap and an SSRF guard.
  * `allowPrivate` skips the private-host guard; it is a test seam and is never
- * exposed to the model. */
+ * exposed to the model. `pdfMaxPages` caps how many PDF pages are read. */
 export async function fetchPage(
 	raw: string,
-	options: {timeoutMs?: number; signal?: AbortSignal; allowPrivate?: boolean} = {},
+	options: {timeoutMs?: number; signal?: AbortSignal; allowPrivate?: boolean; pdfMaxPages?: number} = {},
 ): Promise<Page> {
 	const url = options.allowPrivate ? new URL(raw) : assertPublicUrl(raw);
 	const result = await httpGet(url.href, {
@@ -189,11 +189,9 @@ export async function fetchPage(
 		text = parsed.text;
 	} else if (kind === 'pdf') {
 		title = titleFromUrl(new URL(result.url));
-		text = pdfToText(result.bytes);
+		text = await pdfToText(result.bytes, {maxPages: options.pdfMaxPages});
 		if (!text) {
-			throw new Error(
-				'the PDF has no extractable text (a scanned image, or a font encoding this extractor cannot decode)',
-			);
+			throw new Error('the PDF has no extractable text (a scanned image with no text layer)');
 		}
 	} else {
 		title = titleFromUrl(new URL(result.url));

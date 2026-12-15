@@ -156,7 +156,11 @@ export default function (pi: ExtensionAPI) {
 			const url = String(params.url ?? '').trim();
 			if (!url) return text('web_fetch: the url is empty');
 			try {
-				const page = await fetchPage(url, {timeoutMs: config.timeoutMs, signal});
+				const page = await fetchPage(url, {
+					timeoutMs: config.timeoutMs,
+					signal,
+					pdfMaxPages: config.pdfMaxPages,
+				});
 				return text(`# ${page.title}\n\n${page.url}\n\n${page.text}`, {
 					url: page.url,
 					title: page.title,

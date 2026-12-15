@@ -71,9 +71,11 @@ relies on the cache.
 
 Returns the page title and readable text. The body is read by content type:
 HTML is stripped to text, plain text / Markdown / JSON / XML are returned as-is,
-and PDFs are text-extracted (content streams are inflated and the text operators
-read; a scanned PDF, or one whose fonts use an encoding the extractor cannot
-decode, returns a clear error instead of noise). Other binary types are refused
+and PDFs are text-extracted (via `unpdf`, a pdfjs-based extractor: encrypted
+files with an empty user password work, and subset fonts without a ToUnicode
+CMap come out correct; a scanned PDF with no text layer returns a clear error
+instead of noise). At most `pdfMaxPages` pages (default 20, capped at 20) are
+read. Other binary types are refused
 with the type named. The charset is read from the `Content-Type` header or the
 document's `<meta>` tag, so non-UTF-8 pages (e.g. Windows-1251 Russian, GBK
 Chinese) decode correctly. Responses are capped at 5 MB and 30 000 characters.
@@ -119,7 +121,8 @@ Options live in `~/.config/pi-websearch/config.json` (override the path with
   "disabled": ["mwmbl"],
   "mode": "all",
   "cacheTtlMs": 300000,
-  "cacheMax": 100
+  "cacheMax": 100,
+  "pdfMaxPages": 20
 }
 ```
 
