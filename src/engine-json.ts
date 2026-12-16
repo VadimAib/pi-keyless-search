@@ -61,7 +61,9 @@ export async function runJsonEngine(
 	const values = filterValues(engine, filters, limit);
 	const text = filteredQuery(engine, query, filters);
 	const tags = engine.queryStyle === 'tags' ? tagQueryString(text) : undefined;
-	const base = fillTemplate(engine.url, {query: text, tags, ...values});
+	// Date sorting may live in a separate endpoint the recipe declares as sort.dateUrl.
+	const sortUrl = filters.sort === 'date' ? engine.sort?.dateUrl : undefined;
+	const base = fillTemplate(sortUrl ?? engine.url, {query: text, tags, ...values});
 	const fragments = urlFragments(engine, filters);
 	const url = fragments.length
 		? `${base}${base.includes('?') ? '&' : '?'}${fragments.join('&')}`

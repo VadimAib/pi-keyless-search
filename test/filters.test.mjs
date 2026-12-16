@@ -133,6 +133,9 @@ test('an engine that declares nothing is reported, not silently unfiltered', () 
 	assert.deepEqual(unsupported(dated, {since: '2024-01-01'}), []);
 	assert.deepEqual(unsupported(dated, {until: '2024-01-01'}), ['until']);
 	assert.deepEqual(unsupported(dated, {page: 4}), []); // a page is never "unsupported"
+	// A date-sort endpoint is a sort declaration too: it is honoured, not ignored.
+	const dateEndpoint = engine('http://x', {sort: {dateUrl: 'http://x/dated.json?q={query}'}});
+	assert.deepEqual(unsupported(dateEndpoint, {sort: 'date'}), []);
 });
 
 test('fillTemplate fills {limit} and {page} and leaves an unfilled placeholder alone', () => {

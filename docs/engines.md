@@ -16,7 +16,7 @@ the recipe uses; `offset` means the recipe sends `(page-1)*limit`.
 | Engine | date range | page | sort | domain (`site:`) |
 |---|---|---|---|---|
 | Crossref | `filter=from-pub-date:` / `until-pub-date:` ✓ | `offset` ✓ | `sort=published&order=desc` ✓ | ✗ (`query.container-title` only) |
-| HN (Algolia) | `numericFilters=created_at_i>…` ✓ | `page` ✓ (0-based) | ✗ — `search_by_date` is a different endpoint | `restrictSearchableAttributes=url` ✓, but it searches the URL field *instead of* the text |
+| HN (Algolia) | `numericFilters=created_at_i>…` ✓ | `page` ✓ (0-based) | `search_by_date` endpoint ✓ (via `sort.dateUrl`, 2026-12-16) | `restrictSearchableAttributes=url` ✓, but it searches the URL field *instead of* the text |
 | GitHub | `pushed:>дата` ✓ (297 471 → 163 865) | `page` ✓ | `sort=updated&order=desc` ✓ | `user:`/`org:` ✓; `repo:` → 422 |
 | Open Library | ✗ — `first_publish_year` is an exact year (22 588 → 201), `last_publish_year` is ignored (total unchanged) | `page` ✓ | `sort=new` ✓ | ✗ |
 | StackExchange | `fromdate`/`todate` (unix) ✓ | `page` ✓ | `sort=creation` ✓ | `site=` is the SE site, not a domain |
@@ -52,6 +52,12 @@ dates descending. The engine is intermittently slow, though: the same requests
 timed out at 15–20 s in this and the previous session, so it stays opt-in with
 the `onTimeout` fallback; a range that times out fails as a timeout, not as a
 silently unfiltered answer.
+
+HN's date sort is a different endpoint, not a parameter: the recipe declares
+it as `sort.dateUrl` (`https://hn.algolia.com/api/v1/search_by_date?…`), which
+the runner uses in place of the plain `url` when `sort: "date"` is asked.
+Verified 2026-12-16: `search_by_date` answers 200 with `created_at` descending
+(see the `## Open questions` HN entry, closed 2026-12-16).
 
 ## Works: 200 + JSON, keyless
 

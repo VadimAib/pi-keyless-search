@@ -76,11 +76,13 @@ export type EngineBase = {
 	/** How the engine pages; absent means it takes no page parameter. */
 	paging?: Paging;
 	/**
-	 * How the engine sorts, by the closed vocabulary `relevance` (the default,
-	 * usually no parameter at all) and `date` (newest first). The value is a
-	 * URL fragment, e.g. `sort=published&order=desc`.
+	 * How the engine sorts by date (newest first); `relevance` is the default
+	 * and needs no entry. Two shapes, mutually exclusive: `date` is a URL
+	 * fragment appended to the engine's `url`, e.g. `sort=published&order=desc`;
+	 * `dateUrl` is a full URL template used in place of `url`, for engines
+	 * where date sorting is a separate endpoint (HN Algolia `search_by_date`).
 	 */
-	sort?: {date?: string};
+	sort?: {date?: string; dateUrl?: string};
 	/**
 	 * A per-IP budget that persists across sessions: one reservation is taken
 	 * before each request, and a 429 exhausts the whole window. Stored in the

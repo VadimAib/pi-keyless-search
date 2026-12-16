@@ -114,6 +114,28 @@ test('queryStyle tags turns the query into repeated tag parameters', async () =>
 	});
 });
 
+test('a sort date call switches to the recipe sort.dateUrl endpoint', async () => {
+	const hits = {hits: [{title: 'new', url: 'https://example.com/new'}]};
+	const dated = {hits: [{title: 'dated', url: 'https://example.com/dated'}]};
+	await withServer(
+		{routes: {'/items.json': {body: JSON.stringify(hits)}, '/dated.json': {body: JSON.stringify(dated)}}},
+		async (server) => {
+			const engine = jsonEngine(server.base, {
+				results: 'hits',
+				sort: {dateUrl: `${server.base}/dated.json?q={query}`},
+			});
+
+			const sorted = await runJsonEngine(engine, 'linear', {limit: 3, filters: {sort: 'date'}});
+			assert.deepEqual(sorted.results.map((result) => result.title), ['dated']);
+			assert.equal(server.requests[0].path, '/dated.json');
+
+			// A relevance call stays on the plain url.
+			await runJsonEngine(engine, 'linear', {limit: 3});
+			assert.equal(server.requests[1].path, '/items.json');
+		},
+	);
+});
+
 test('a timeout override replaces the recipe timeoutMs', async () => {
 	await withServer(
 		{routes: {'/items.json': () => new Promise(() => {})}},

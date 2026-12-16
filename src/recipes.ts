@@ -32,7 +32,9 @@ function validate(engine: Engine): void {
 	if (engine.queryStyle !== undefined && engine.queryStyle !== 'text' && engine.queryStyle !== 'tags') {
 		throw new Error(`unknown queryStyle "${engine.queryStyle}" (expected "text" or "tags")`);
 	}
-	const usesTags = [engine.url ?? '', engine.body ?? ''].some((template) => template.includes('{tags}'));
+	const usesTags = [engine.url ?? '', engine.body ?? '', engine.sort?.dateUrl ?? ''].some(
+		(template) => template.includes('{tags}'),
+	);
 	if (usesTags && engine.queryStyle !== 'tags') {
 		throw new Error('{tags} needs "queryStyle": "tags"');
 	}
@@ -41,7 +43,7 @@ function validate(engine: Engine): void {
 	}
 	// A placeholder nothing fills would be sent literally, so the request would
 	// look filtered while the API sees the raw text.
-	const templates = [engine.url ?? '', engine.body ?? ''];
+	const templates = [engine.url ?? '', engine.body ?? '', engine.sort?.dateUrl ?? ''];
 	const declares = (placeholder: string) => templates.some((template) => template.includes(placeholder));
 	for (const [name, filter] of Object.entries(engine.dateFilter ?? {})) {
 		if (!isDateFilter(filter)) {
@@ -64,6 +66,19 @@ function validate(engine: Engine): void {
 	}
 	if (engine.sort?.date !== undefined && typeof engine.sort.date !== 'string') {
 		throw new Error('sort.date must be a url fragment string');
+	}
+	if (engine.sort?.dateUrl !== undefined) {
+		if (typeof engine.sort.dateUrl !== 'string') {
+			throw new Error('sort.dateUrl must be a url template string');
+		}
+		if (engine.sort.date !== undefined) {
+			throw new Error('sort needs either "date" or "dateUrl", not both');
+		}
+		// An endpoint that carries no query would answer a different question
+		// than the one asked, like a {page} nothing fills.
+		if (!engine.sort.dateUrl.includes('{query}') && !engine.sort.dateUrl.includes('{tags}')) {
+			throw new Error('sort.dateUrl needs a {query} or {tags} placeholder');
+		}
 	}
 }
 

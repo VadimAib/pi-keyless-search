@@ -62,7 +62,7 @@ Which engines take what (measured 2026-12-16, see `docs/engines.md`):
 |---|---|
 | date range | crossref, hn, github, stackexchange, zenodo, archive, europepmc (slow) |
 | page | crossref, hn, github, openlibrary, stackexchange, npm, openverse, zenodo, doaj, devto, gitlab, nuget, packagist, rubygems, dockerhub, archive, cyberleninka |
-| `sort: "date"` | crossref, github, openlibrary, stackexchange, zenodo, doaj, gitlab, huggingface, europepmc |
+| `sort: "date"` | crossref, github, hn, openlibrary, stackexchange, zenodo, doaj, gitlab, huggingface, europepmc |
 
 `site:` is deliberately not a parameter: a real domain filter exists only on
 GitHub (`user:`/`org:`), Openverse (`source=`) and HN (which then searches the
@@ -322,6 +322,13 @@ question than the one asked.
 `sort: "date"` onto the engine's own parameter. `relevance` is the default and
 needs no entry. An engine without a `date` entry is reported in
 `details.filtersIgnored` when `sort: "date"` is asked for.
+
+When date sorting is a separate endpoint rather than a parameter (HN Algolia's
+`search_by_date`), the recipe declares `"sort": {"dateUrl": "…?q={query}…"}`
+instead: a full URL template used in place of `url` for `sort: "date"` calls.
+`date` and `dateUrl` are mutually exclusive, and `dateUrl` must carry a
+`{query}` or `{tags}` placeholder — an endpoint that carries no query would
+answer a different question than the one asked.
 
 `kind: "html"` instead of `"json"` uses CSS selectors: `item` names one result,
 `fields` use `selector` (and optionally `attr`, e.g. `href`), and optional

@@ -160,7 +160,7 @@ export function unsupported(engine: Engine, filters: Filters): string[] {
 	const missing: string[] = [];
 	if (filters.since && !engine.dateFilter?.since) missing.push('since');
 	if (filters.until && !engine.dateFilter?.until) missing.push('until');
-	if (filters.sort === 'date' && !engine.sort?.date) missing.push('sort');
+	if (filters.sort === 'date' && !engine.sort?.date && !engine.sort?.dateUrl) missing.push('sort');
 	return missing;
 }
 

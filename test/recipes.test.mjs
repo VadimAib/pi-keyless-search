@@ -104,11 +104,32 @@ test('a dateFilter entry with both a url parameter and a query suffix is refused
 	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /not both/);
 });
 
+test('a sort.dateUrl without a query placeholder is refused at load', () => {
+	const dir = recipeDir({
+		...BAD_BASE,
+		url: 'https://example.org/?q={query}',
+		sort: {dateUrl: 'https://example.org/dated'},
+	});
+	assert.throws(
+		() => loadEngines({recipes: [dir], disabled: []}),
+		/needs a \{query\} or \{tags\} placeholder/,
+	);
+});
+
+test('a sort with both a fragment and an endpoint is refused at load', () => {
+	const dir = recipeDir({
+		...BAD_BASE,
+		url: 'https://example.org/?q={query}',
+		sort: {date: 'sort=date', dateUrl: 'https://example.org/dated?q={query}'},
+	});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /not both/);
+});
+
 test('every built-in recipe loads, and its filters are declared consistently', () => {
 	const engines = loadEngines({recipes: [], disabled: []});
 	assert.ok(engines.length > 0);
 	for (const engine of engines) {
-		const templates = [engine.url ?? '', engine.body ?? ''];
+		const templates = [engine.url ?? '', engine.body ?? '', engine.sort?.dateUrl ?? ''];
 		const declares = (placeholder) => templates.some((template) => template.includes(placeholder));
 		assert.equal(declares('{page}'), engine.paging !== undefined, `${engine.name}: {page} vs paging`);
 		// A date filter may live in the query text instead of the url, so the

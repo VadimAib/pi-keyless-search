@@ -6,6 +6,7 @@
 	"limit": 100,
 	"dateFilter": {"since": {"param": "numericFilters", "value": "created_at_i>{unix}"}, "until": {"param": "numericFilters", "value": "created_at_i<{unix}"}},
 	"paging": {"pageStart": 0},
+	"sort": {"dateUrl": "https://hn.algolia.com/api/v1/search_by_date?query={query}&hitsPerPage={limit}&page={page}"},
 	"results": "hits",
 	"fields": {
 		"title": {"path": "title"},
