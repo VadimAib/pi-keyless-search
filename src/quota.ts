@@ -9,7 +9,7 @@
 
 import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {dirname, join, posix, win32} from 'node:path';
 import type {Engine} from './types.js';
 
 export type Quota = {limit: number; window: 'day' | 'month'};
@@ -33,12 +33,15 @@ type State = {
  */
 export function quotaPath(options: {env?: Record<string, string>; platform?: string} = {}): string {
 	const env = options.env ?? process.env;
+	const platform = options.platform ?? process.platform;
+	// Join with the target platform's separator (see configPath).
+	const joinFor = platform === 'win32' ? win32.join : posix.join;
 	if (env.PI_WEBSEARCH_STATE) return env.PI_WEBSEARCH_STATE;
-	if ((options.platform ?? process.platform) === 'win32') {
-		if (env.LOCALAPPDATA) return join(env.LOCALAPPDATA, 'pi-websearch', 'quota.json');
-		return join(homedir(), 'pi-websearch', 'quota.json');
+	if (platform === 'win32') {
+		if (env.LOCALAPPDATA) return joinFor(env.LOCALAPPDATA, 'pi-websearch', 'quota.json');
+		return joinFor(homedir(), 'pi-websearch', 'quota.json');
 	}
-	return join(homedir(), '.cache', 'pi-websearch', 'quota.json');
+	return joinFor(homedir(), '.cache', 'pi-websearch', 'quota.json');
 }
 
 export class QuotaStore {

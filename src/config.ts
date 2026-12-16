@@ -1,6 +1,6 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {dirname, isAbsolute, join, resolve} from 'node:path';
+import {dirname, isAbsolute, join, posix, resolve, win32} from 'node:path';
 
 export type Config = {
 	/** Default category when the tool call names none. */
@@ -67,13 +67,16 @@ export function configPath(options: {
 	env?: Record<string, string>;
 } = {}): string {
 	const {platform = process.platform, env = process.env} = options;
+	// Join with the target platform's separator: a 'win32' path must carry
+	// backslashes even when a test runs the code on Linux.
+	const joinFor = platform === 'win32' ? win32.join : posix.join;
 	if (env.PI_WEBSEARCH_CONFIG) return env.PI_WEBSEARCH_CONFIG;
 	if (platform === 'win32') {
 		const appData = env.APPDATA;
-		if (appData) return join(appData, 'pi-websearch', 'config.json');
-		return join(env.LOCALAPPDATA ?? homedir(), 'pi-websearch', 'config.json');
+		if (appData) return joinFor(appData, 'pi-websearch', 'config.json');
+		return joinFor(env.LOCALAPPDATA ?? homedir(), 'pi-websearch', 'config.json');
 	}
-	return join(homedir(), '.config', 'pi-websearch', 'config.json');
+	return joinFor(homedir(), '.config', 'pi-websearch', 'config.json');
 }
 
 /**
