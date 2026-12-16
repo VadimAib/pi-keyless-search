@@ -36,7 +36,7 @@ its recipe declares no `limit` — a `limit` there would suggest control it does
 not have.
 | Internet Archive | `q=… AND date:[…]` ✓ (179 656 → 6 055) | `page` ✓ | ✗ | ✗ |
 | CyberLeninka | ✗ | `from` in the POST body ✓ | ✗ | ✗ |
-| Europe PMC | `FIRST_PDATE:[…]` in `query` — 2 of 2 requests timed out at 20 s | `cursorMark` (opaque, not wired) | `sort=P_PDATE_D` — timed out | ✗ |
+| Europe PMC | `FIRST_PDATE:[…]` in `query` ✓ — verified 2026-12-16: narrows the set, but slow (4–12 s, intermittent timeouts) | `cursorMark` (opaque, not wired) | `sort=P_PDATE_D desc` ✓ | ✗ |
 | Mwmbl / Wiby | ✗ | ✗ | ✗ | ✗ |
 
 Two shapes, both declarative: a URL parameter (`{"param": "filter", "value":
@@ -45,9 +45,13 @@ pushed:>{value}"}`). Values that share a parameter are comma-joined, because
 Crossref answers **400** to two `filter=` parameters and HN does the same to
 two `numericFilters=` (measured).
 
-Europe PMC keeps its `dateFilter` and `sort` declared even though both timed
-out: the engine is opt-in and already has an `onTimeout` fallback, so a range
-that times out fails as a timeout, not as a silently unfiltered answer.
+Europe PMC keeps its `dateFilter` and `sort` declared: verified 2026-12-16 that
+both are accepted — `FIRST_PDATE` narrows `hitCount` (3 577 678 → 259 857 for a
+2024 range on `linear`), and `sort=P_PDATE_D desc` answers 200 in 548 ms with
+dates descending. The engine is intermittently slow, though: the same requests
+timed out at 15–20 s in this and the previous session, so it stays opt-in with
+the `onTimeout` fallback; a range that times out fails as a timeout, not as a
+silently unfiltered answer.
 
 ## Works: 200 + JSON, keyless
 
