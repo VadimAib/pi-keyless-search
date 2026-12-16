@@ -17,7 +17,7 @@ JSON, or 429), so the built-in engines stand on their own.
 `pi-websearch` is a [pi package](https://pi.dev). Install it into pi:
 
 ```bash
-pi install npm:pi-websearch
+pi install npm:@vadim_aib/pi-websearch
 ```
 
 pi loads `src/index.ts` as the extension and registers both tools. No config is
@@ -478,7 +478,7 @@ cannot be installed together: the second registration conflicts. To switch:
 
 1. Remove the old package: `pi uninstall npm:pi-webveil`, or delete
    `"npm:pi-webveil"` from `packages` in `~/.pi/agent/settings.json`.
-2. Install this one: `pi install npm:pi-websearch`.
+2. Install this one: `pi install npm:@vadim_aib/pi-websearch`.
 3. Rename the parameter: `web_search` takes `limit`, not `max_results`.
 4. Move the config: `webveil.json` in a folder becomes `pi-websearch.json`;
    the global file moves to the path in [Config](#config). Keys are not
