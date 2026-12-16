@@ -13,5 +13,6 @@
 		"url": {"path": "html_url"},
 		"snippet": {"path": "description"}
 	},
-	"minIntervalMs": 6000
+	"minIntervalMs": 6000,
+	"languages": ["en"]
 }

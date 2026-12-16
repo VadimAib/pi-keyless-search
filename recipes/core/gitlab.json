@@ -12,5 +12,6 @@
 		"title": {"path": "name_with_namespace"},
 		"url": {"path": "web_url"},
 		"snippet": {"path": "description"}
-	}
+	},
+	"languages": ["en"]
 }

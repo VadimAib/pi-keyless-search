@@ -19,5 +19,6 @@
 		"title": {"path": "name"},
 		"url": {"path": "link"},
 		"snippet": {"path": "annotation"}
-	}
+	},
+	"languages": ["ru", "en"]
 }

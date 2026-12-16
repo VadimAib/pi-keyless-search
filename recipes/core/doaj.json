@@ -8,6 +8,7 @@
 	"sort": {"date": "sort=created_date:desc"},
 	"results": "results",
 	"disabled": true,
+	"languages": ["en"],
 	"fields": {
 		"title": {"path": "bibjson/title"},
 		"url": {"path": "bibjson/link/0/url"},

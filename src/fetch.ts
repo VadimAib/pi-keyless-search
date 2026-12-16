@@ -274,6 +274,15 @@ const BOT_PROTECTION_ALTERNATES: Record<string, (url: URL) => string[]> = {
 	'aerith.net': () => [],
 	// ysinc.co.jp: соединение сбрасывается (ECONNRESET), сетевая проблема.
 	'ysinc.co.jp': () => [],
+	// habr.com: статьи за антибот-защитой; публичного keyless-перехода на
+	// отдельную статью нет (хаб-корм https://habr.com/ru/rss/hubs/{alias}/
+	// существует, но раздел не вычленить из URL статьи).
+	'habr.com': () => [],
+	// vc.ru: посты за защитой; общий RSS https://vc.ru/rss существует, но не
+	// привязан к конкретному посту.
+	'vc.ru': () => [],
+	// practicum.yandex.ru: блог Практикума; keyless API или зеркала не найдено.
+	'practicum.yandex.ru': () => [],
 };
 
 /** Alternatives for a blocked URL, or an empty list when none are known. */

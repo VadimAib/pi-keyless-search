@@ -89,6 +89,12 @@ export type EngineBase = {
 	 * quota file (see `quotaPath`).
 	 */
 	quota?: {limit: number; window: 'day' | 'month'};
+	/**
+	 * Languages the engine's index covers, e.g. `["en"]`, `["ru", "en"]`,
+	 * `["ja"]`. Absent = language coverage unknown. Used to hint the user
+	 * when a query's language matches no engine in the chain.
+	 */
+	languages?: string[];
 	/** Present but off by default. */
 	disabled?: boolean;
 	/** Prepend to a relative `url` field. */

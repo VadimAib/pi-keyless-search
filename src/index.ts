@@ -7,7 +7,7 @@ import {fetchPage, clampMaxChars} from './fetch.js';
 import {readFilters} from './filters.js';
 import {QuotaStore, quotaGate, quotaPath} from './quota.js';
 import {loadEngines} from './recipes.js';
-import type {SearchResponse} from './types.js';
+import type {Engine, SearchResponse} from './types.js';
 
 /**
  * The slice of pi's extension API this extension uses. Declared locally so the
@@ -215,6 +215,29 @@ function renderSearch(response: SearchResponse): string {
 	return `${lines.join('\n\n')}${failed}${ignored}`;
 }
 
+/** CJK scripts: Chinese ideographs, Japanese kana, Korean hangul. */
+const CJK_SCRIPT = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+/** Cyrillic script. */
+const CYRILLIC_SCRIPT = /[\u0400-\u04ff]/;
+
+/**
+ * A user-facing hint appended to an empty answer: when the query's script
+ * matches no language the engines in the chain declare, say so and suggest a
+ * way forward. `chain` is the set of engines the search actually ran.
+ */
+function languageHint(query: string, chain: Engine[]): string | undefined {
+	if (CJK_SCRIPT.test(query)) {
+		return '\n\nHint: your query is in Chinese, Japanese or Korean. The built-in keyless engines index few Asian technical articles — try rephrasing in English, or open a known URL with web_fetch.';
+	}
+	if (CYRILLIC_SCRIPT.test(query)) {
+		const supported = new Set<string>();
+		for (const engine of chain) for (const code of (engine.languages ?? [])) supported.add(code);
+		if (supported.has('ru')) return undefined;
+		return '\n\nHint: your query is in Russian, but none of the selected engines declare Russian support. duckduckgo and cyberleninka search in Russian — add them to engines, or rephrase the query in English.';
+	}
+	return undefined;
+}
+
 export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: 'web_search',
@@ -248,12 +271,20 @@ export default function (pi: ExtensionAPI) {
 					sort: params.sort,
 				});
 
+				const allEngines = loadEngines(config);
+				const chainEngines = engines
+					? allEngines.filter((e) => engines.includes(e.name))
+					: allEngines.filter((e) => !e.disabled && e.category === category);
 				const cacheKey = SearchCache.key(query, category, engines, limit, mode, filters);
 				const cached = cacheFor(config).get(cacheKey);
 				if (cached) {
-					return text(renderSearch(cached), {
-						cached: true,
-						engines: cached.engines,
+					return text(
+						cached.results.length === 0
+							? `${renderSearch(cached)}${languageHint(query, chainEngines) ?? ''}`
+							: renderSearch(cached),
+						{
+							cached: true,
+							engines: cached.engines,
 						count: cached.results.length,
 						failures: cached.failures,
 						skipped: cached.skipped,
@@ -261,7 +292,7 @@ export default function (pi: ExtensionAPI) {
 					});
 				}
 
-				const response = await search(loadEngines(config), query, {
+				const response = await search(allEngines, query, {
 					category,
 					engines,
 					limit,
@@ -276,7 +307,9 @@ export default function (pi: ExtensionAPI) {
 				});
 				cacheFor(config).set(cacheKey, response);
 				return text(
-					renderSearch(response),
+					response.results.length === 0
+						? `${renderSearch(response)}${languageHint(query, chainEngines) ?? ''}`
+						: renderSearch(response),
 					{
 						engines: response.engines,
 						count: response.results.length,

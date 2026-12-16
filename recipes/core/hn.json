@@ -12,5 +12,6 @@
 		"title": {"path": "title"},
 		"url": {"path": "url"},
 		"snippet": {"path": "story_text"}
-	}
+	},
+	"languages": ["en"]
 }

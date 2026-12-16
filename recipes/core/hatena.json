@@ -1,0 +1,17 @@
+{
+	"name": "hatena",
+	"category": "web",
+	"kind": "html",
+	"url": "https://b.hatena.ne.jp/search?q={query}",
+	"item": ".search-result-item",
+	"ready": ".search-result-item",
+	"fields": {
+		"title": {"selector": ".search-result-item a"},
+		"url": {"selector": ".search-result-item a", "attr": "href", "required": true},
+		"snippet": {"selector": ".search-result-item p"}
+	},
+	"minIntervalMs": 1000,
+	"order": 120,
+	"languages": ["ja"],
+	"disabled": true
+}

@@ -42,6 +42,18 @@ test('the web category has three enabled engines, so one spent quota cannot kill
 	assert.deepEqual(web.map((engine) => engine.name).sort(), ['duckduckgo', 'mwmbl', 'wiby']);
 });
 
+test('the hatena recipe loads as opt-in Japanese web engine', () => {
+	const engines = loadEngines({recipes: [], disabled: []});
+	const hatena = engines.find((engine) => engine.name === 'hatena');
+	assert.ok(hatena, 'hatena recipe loads');
+	assert.equal(hatena.category, 'web');
+	assert.equal(hatena.kind, 'html');
+	assert.equal(hatena.url, 'https://b.hatena.ne.jp/search?q={query}');
+	assert.equal(hatena.disabled, true);
+	assert.deepEqual(hatena.languages, ['ja']);
+	assert.equal(hatena.item, '.search-result-item');
+});
+
 function recipeDir(recipe) {
 	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-recipes-'));
 	writeFileSync(join(dir, 'bad.json'), JSON.stringify(recipe));

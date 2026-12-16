@@ -9,6 +9,8 @@
 	"sort": {"date": "sort=mostrecent"},
 	"results": "hits/hits",
 	"disabled": true,
+	"onTimeout": {"words": 2, "timeoutMs": 10000},
+	"languages": ["en"],
 	"fields": {
 		"title": {"path": "metadata/title"},
 		"url": {"path": "links/self_html"},

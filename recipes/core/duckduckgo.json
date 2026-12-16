@@ -11,5 +11,6 @@
 		"snippet": {"selector": ".result__snippet"}
 	},
 	"minIntervalMs": 1000,
-	"order": 90
+	"order": 90,
+	"languages": ["en", "ru"]
 }

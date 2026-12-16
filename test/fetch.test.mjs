@@ -412,7 +412,10 @@ test('alternateUrlsFor lists bot-protected hosts even without alternatives', () 
 	assert.deepEqual(alternateUrlsFor(new URL('https://juejin.cn/post/123')), []);
 	assert.deepEqual(alternateUrlsFor(new URL('https://aerith.net/page')), []);
 	assert.deepEqual(alternateUrlsFor(new URL('https://ysinc.co.jp/article')), []);
-});
+	assert.deepEqual(alternateUrlsFor(new URL('https://habr.com/ru/articles/783012/')), []);
+	assert.deepEqual(alternateUrlsFor(new URL('https://vc.ru/posts/123456')), []);
+	assert.deepEqual(alternateUrlsFor(new URL('https://practicum.yandex.ru/blog/agile-docs/')), []);
+	});
 
 test('a 521 falls back to a configured mirror instead of failing', async () => {
 	const originDown = Buffer.from('521 - Web server is down', 'utf8');

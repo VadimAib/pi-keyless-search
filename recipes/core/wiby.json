@@ -12,5 +12,6 @@
 		"snippet": {"selector": "p:not(.url)"}
 	},
 	"minIntervalMs": 1000,
-	"order": 110
+	"order": 110,
+	"languages": ["en"]
 }

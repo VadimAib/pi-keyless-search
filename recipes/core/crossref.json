@@ -13,5 +13,6 @@
 		"url": {"path": "URL"},
 		"snippet": {"path": "abstract"}
 	},
-	"minIntervalMs": 1000
+	"minIntervalMs": 1000,
+	"languages": ["en"]
 }

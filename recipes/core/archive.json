@@ -9,6 +9,8 @@
 	"results": "response/docs",
 	"urlTemplate": "https://archive.org/details/{identifier}",
 	"disabled": true,
+	"onTimeout": {"words": 2, "timeoutMs": 10000},
+	"languages": ["en"],
 	"fields": {
 		"title": {"path": "title", "required": true},
 		"url": {"path": "identifier", "required": true}

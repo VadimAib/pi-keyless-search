@@ -10,5 +10,6 @@
 		"title": {"path": "title"},
 		"url": {"path": "foreign_landing_url"},
 		"snippet": {"path": "creator"}
-	}
+	},
+	"languages": ["en"]
 }

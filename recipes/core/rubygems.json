@@ -6,6 +6,7 @@
 	"paging": {},
 	"results": "",
 	"disabled": true,
+	"languages": ["en"],
 	"fields": {
 		"title": {"path": "name"},
 		"url": {"path": "project_uri"},

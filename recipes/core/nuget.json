@@ -12,5 +12,6 @@
 		"title": {"path": "id"},
 		"url": {"path": "id", "required": true},
 		"snippet": {"path": "description"}
-	}
+	},
+	"languages": ["en"]
 }

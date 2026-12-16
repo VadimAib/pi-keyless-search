@@ -13,5 +13,6 @@
 		"url": {"path": "link"},
 		"snippet": {"path": "body"}
 	},
-	"quota": {"limit": 300, "window": "day"}
+	"quota": {"limit": 300, "window": "day"},
+	"languages": ["en"]
 }

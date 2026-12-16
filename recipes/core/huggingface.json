@@ -12,5 +12,6 @@
 		"title": {"path": "id"},
 		"url": {"path": "id"},
 		"snippet": {"path": "tags/0"}
-	}
+	},
+	"languages": ["en"]
 }

@@ -10,5 +10,6 @@
 		"title": {"path": "package/name"},
 		"url": {"path": "package/links/npm"},
 		"snippet": {"path": "package/description"}
-	}
+	},
+	"languages": ["en"]
 }

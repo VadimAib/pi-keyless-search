@@ -63,6 +63,34 @@ test('a broken engine is recorded, the next one answers', async () => {
 	});
 });
 
+test('a blocked duckduckgo is recorded as a failure and the chain moves on', async () => {
+	pacer.reset();
+	await withServer(
+		{
+			routes: {
+				'/blocked.json': {status: 202, body: ''},
+				'/items.json': {body: JSON.stringify({items: [{title: 'hit', url: 'https://example.com/hit'}]})},
+			},
+		},
+		async (server) => {
+			const ddg = engine(`${server.base}/blocked.json`, {
+				name: 'duckduckgo',
+				url: `${server.base}/blocked.json?q={query}`,
+			});
+			const working = engine(server.base, {name: 'mwmbl'});
+
+			const response = await search([ddg, working], 'linear b', {limit: 3});
+
+			assert.equal(response.results.length, 1);
+			assert.equal(response.results[0].title, 'hit');
+			assert.equal(response.results[0].engine, 'mwmbl');
+			assert.equal(response.failures.length, 1);
+			assert.equal(response.failures[0].engine, 'duckduckgo');
+			assert.match(response.failures[0].reason, /^blocked: HTTP 202/);
+		},
+	);
+});
+
 test('category engines run by order, not by name', async () => {
 	await withServer(
 		{routes: {'/empty.json': {body: JSON.stringify({items: []})}}},

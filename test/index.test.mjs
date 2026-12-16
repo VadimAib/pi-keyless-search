@@ -135,6 +135,36 @@ test('an empty answer reads as No results, with no failures', async () => {
 	delete process.env.PI_KEYLESS_SEARCH_CONFIG;
 });
 
+
+test('a CJK query with no results gets a hint to rephrase in English', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: []})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		const result = await webSearch.execute('1', {query: 'ドキュメント 設計', engines: ['fixture']});
+		assert.match(
+			result.content[0].text,
+			/^No results\.\n\nHint: your query is in Chinese, Japanese or Korean/,
+		);
+	});
+	delete process.env.PI_KEYLESS_SEARCH_CONFIG;
+	});
+
+test('a Russian query with only en engines gets a language hint', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: []})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		const result = await webSearch.execute('1', {
+			query: 'документация после реализации',
+			engines: ['fixture'],
+		});
+		assert.match(
+			result.content[0].text,
+			/^No results\.\n\nHint: your query is in Russian/,
+		);
+	});
+	delete process.env.PI_KEYLESS_SEARCH_CONFIG;
+	});
+
 test('a corrupt config is an error result with details.ok false', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-test-'));
 	const path = join(dir, 'config.json');

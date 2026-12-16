@@ -8,6 +8,7 @@
 	"results": "results",
 	"urlPrefix": "https://hub.docker.com/r/",
 	"disabled": true,
+	"languages": ["en"],
 	"fields": {
 		"title": {"path": "repo_name"},
 		"url": {"path": "repo_name"},

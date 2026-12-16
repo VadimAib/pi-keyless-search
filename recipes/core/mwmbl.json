@@ -10,5 +10,6 @@
 		"snippet": {"path": "content"}
 	},
 	"minIntervalMs": 1000,
-	"quota": {"limit": 1000, "window": "month"}
+	"quota": {"limit": 1000, "window": "month"},
+	"languages": ["en"]
 }
