@@ -1,4 +1,6 @@
 import type {CheerioAPI} from 'cheerio';
+import {filterValues, filteredQuery, urlFragments} from './filters.js';
+import type {Filters} from './filters.js';
 import {fillTemplate, httpGet, HttpError} from './http.js';
 import {tagQueryString} from './query.js';
 import type {EngineResult, FieldSpec, HtmlEngine} from './types.js';
@@ -39,13 +41,21 @@ function buildUrl(rawUrl: string | undefined, baseUrl: string): string | undefin
 export async function runHtmlEngine(
 	engine: HtmlEngine,
 	query: string,
-	options: {limit: number; signal?: AbortSignal; timeoutMs?: number},
+	options: {limit: number; signal?: AbortSignal; timeoutMs?: number; filters?: Filters},
 ): Promise<{results: EngineResult[]; skipped: number}> {
 	const {load} = await import('cheerio');
-	const tags = engine.queryStyle === 'tags' ? tagQueryString(query) : undefined;
-	const url = fillTemplate(engine.url, {query, tags});
-	const body = engine.body ? fillTemplate(engine.body, {query, tags}) : undefined;
-	const {text, url: finalUrl} = await httpGet(url, {
+	const filters = options.filters ?? {};
+	const limit = Math.max(1, Math.min(engine.limit ?? options.limit, options.limit));
+	const values = filterValues(engine, filters, limit);
+	const text = filteredQuery(engine, query, filters);
+	const tags = engine.queryStyle === 'tags' ? tagQueryString(text) : undefined;
+	const base = fillTemplate(engine.url, {query: text, tags, ...values});
+	const fragments = urlFragments(engine, filters);
+	const url = fragments.length
+		? `${base}${base.includes('?') ? '&' : '?'}${fragments.join('&')}`
+		: base;
+	const body = engine.body ? fillTemplate(engine.body, {query: text, tags, ...values}) : undefined;
+	const {text: page, url: finalUrl} = await httpGet(url, {
 		method: engine.method,
 		body,
 		headers: engine.headers,
@@ -55,7 +65,7 @@ export async function runHtmlEngine(
 		allowPrivate: true,
 	});
 
-	const $ = load(text);
+	const $ = load(page);
 
 	for (const selector of engine.blocked ?? []) {
 		if ($(selector).length) {
@@ -68,7 +78,6 @@ export async function runHtmlEngine(
 		throw new HttpError('recipe', `${engine.name}: no element matches ready (${engine.ready})`);
 	}
 
-	const limit = Math.max(1, Math.min(engine.limit ?? options.limit, options.limit));
 	const results: EngineResult[] = [];
 	let skipped = 0;
 	for (const item of $(engine.item).toArray()) {

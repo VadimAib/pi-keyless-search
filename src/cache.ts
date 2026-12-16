@@ -56,7 +56,8 @@ export class SearchCache {
 	/**
 	 * Build the cache key from everything that changes the answer. `category`
 	 * and `engines` are mutually exclusive in a call; both are normalised to
-	 * `undefined` when absent.
+	 * `undefined` when absent. The filters are part of the key: a date range
+	 * or a page is a different question.
 	 */
 	static key(
 		query: string,
@@ -64,8 +65,19 @@ export class SearchCache {
 		engines: string[] | undefined,
 		limit: number,
 		mode: string | undefined,
+		filters: {since?: string; until?: string; page?: number; sort?: string} = {},
 	): string {
-		return JSON.stringify([query, category ?? '', (engines ?? []).join(','), limit, mode ?? '']);
+		return JSON.stringify([
+			query,
+			category ?? '',
+			(engines ?? []).join(','),
+			limit,
+			mode ?? '',
+			filters.since ?? '',
+			filters.until ?? '',
+			filters.page ?? 1,
+			filters.sort ?? 'relevance',
+		]);
 	}
 
 	get(key: string): SearchResponse | undefined {

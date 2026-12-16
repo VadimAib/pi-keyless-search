@@ -68,6 +68,10 @@ test('tools register with prompt guidance that names the tool', () => {
 		'engines',
 		'limit',
 		'mode',
+		'since',
+		'until',
+		'page',
+		'sort',
 	]);
 });
 
@@ -167,6 +171,40 @@ test('a successful search is marked ok', async () => {
 		const result = await webSearch.execute('1', {query: 'ok query', engines: ['fixture']});
 		assert.equal(result.isError, undefined);
 		assert.equal(result.details.ok, true);
+	});
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});
+
+test('a date range is a different cache entry, and a bad date is an error', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: FIXTURE_ITEMS})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		await webSearch.execute('1', {query: 'linear b', engines: ['fixture']});
+		const hits = server.requests.length;
+		const dated = await webSearch.execute('2', {query: 'linear b', engines: ['fixture'], since: '2024-01-01'});
+		// The fixture recipe declares no date filter, so the call is refused
+		// rather than answered unfiltered.
+		assert.equal(dated.isError, true);
+		assert.equal(dated.details.ok, false);
+		assert.match(dated.content[0].text, /no engine in the chain supports since 2024-01-01/);
+		assert.equal(server.requests.length, hits);
+
+		const bad = await webSearch.execute('3', {query: 'linear b', engines: ['fixture'], since: '2024-02-31'});
+		assert.equal(bad.isError, true);
+		assert.match(bad.content[0].text, /since must be a date/);
+	});
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});
+
+test('a page is part of the cache key', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: FIXTURE_ITEMS})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		await webSearch.execute('1', {query: 'linear b', engines: ['fixture']});
+		const hits = server.requests.length;
+		const page2 = await webSearch.execute('2', {query: 'linear b', engines: ['fixture'], page: 2});
+		assert.equal(page2.details.cached, undefined);
+		assert.equal(server.requests.length, hits + 1);
 	});
 	delete process.env.PI_WEBSEARCH_CONFIG;
 });

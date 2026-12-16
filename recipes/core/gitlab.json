@@ -2,7 +2,10 @@
 	"name": "gitlab",
 	"category": "code",
 	"kind": "json",
-	"url": "https://gitlab.com/api/v4/projects?search={query}&per_page=10",
+	"url": "https://gitlab.com/api/v4/projects?search={query}&per_page={limit}&page={page}",
+	"limit": 100,
+	"paging": {},
+	"sort": {"date": "order_by=created_at&sort=desc"},
 	"results": "",
 	"disabled": true,
 	"fields": {

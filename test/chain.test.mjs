@@ -436,3 +436,74 @@ test('urls that differ only in path case are not deduplicated', async () => {
 		},
 	);
 });
+
+test('a filter no engine in the chain supports is an error, not unfiltered hits', async () => {
+	await withServer({}, async (server) => {
+		const plain = engine(server.base, {name: 'plain'});
+		await assert.rejects(
+			() => search([plain], 'linear b', {limit: 3, filters: {since: '2024-01-01'}}),
+			(error) =>
+				/^no engine in the chain supports since 2024-01-01 \(plain\)/.test(error.message) &&
+				/drop the filter/.test(error.message),
+		);
+		// No request went out: the call was refused before the fan-out.
+		assert.equal(server.requests.length, 0);
+	});
+});
+
+test('a filter one engine supports runs, and the others are named in filtersIgnored', async () => {
+	await withServer({}, async (server) => {
+		const dated = engine(server.base, {
+			name: 'dated',
+			dateFilter: {since: {param: 'from', value: '{value}'}},
+		});
+		const plain = engine(server.base, {name: 'plain'});
+
+		const response = await search([dated, plain], 'linear b', {
+			limit: 3,
+			category: 'web',
+			filters: {since: '2024-01-01'},
+		});
+
+		assert.deepEqual(response.engines, ['dated', 'plain']);
+		assert.deepEqual(response.filtersIgnored, ['plain']);
+		const datedRequest = server.requests.find((request) => request.query.get('from'));
+		assert.equal(datedRequest.query.get('from'), '2024-01-01');
+		const plainRequest = server.requests.find((request) => !request.query.get('from'));
+		assert.equal(plainRequest.query.get('from'), null);
+	});
+});
+
+test('a page reaches the engine and is not reported as an ignored filter', async () => {
+	await withServer({}, async (server) => {
+		const paged = engine(server.base, {
+			name: 'paged',
+			url: `${server.base}/items.json?q={query}&page={page}`,
+			paging: {},
+		});
+		const response = await search([paged], 'linear b', {limit: 3, filters: {page: 2}});
+		assert.equal(server.requests[0].query.get('page'), '2');
+		assert.deepEqual(response.filtersIgnored, []);
+	});
+});
+
+test('filtersIgnored lists only engines that answered', async () => {
+	await withServer({}, async (server) => {
+		const broken = engine(server.base, {
+			name: 'broken',
+			url: `${server.base}/missing.json?q={query}`,
+		});
+		const dated = engine(server.base, {
+			name: 'dated',
+			dateFilter: {since: {param: 'from', value: '{value}'}},
+		});
+		const response = await search([broken, dated], 'linear b', {
+			limit: 3,
+			category: 'web',
+			filters: {since: '2024-01-01'},
+		});
+		assert.deepEqual(response.engines, ['dated']);
+		assert.deepEqual(response.filtersIgnored, []);
+		assert.deepEqual(response.failures.map((failure) => failure.engine), ['broken']);
+	});
+});

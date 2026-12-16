@@ -2,7 +2,11 @@
 	"name": "zenodo",
 	"category": "academic",
 	"kind": "json",
-	"url": "https://zenodo.org/api/records?q={query}&size=10",
+	"url": "https://zenodo.org/api/records?q={query}&size={limit}&page={page}",
+	"limit": 100,
+	"dateFilter": {"since": {"query": " AND publication_date:[{value} TO *]"}, "until": {"query": " AND publication_date:[* TO {value}]"}},
+	"paging": {},
+	"sort": {"date": "sort=mostrecent"},
 	"results": "hits/hits",
 	"disabled": true,
 	"fields": {

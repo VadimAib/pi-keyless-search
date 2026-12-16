@@ -387,9 +387,27 @@ export async function httpGet(rawUrl: string, options: HttpOptions = {}): Promis
 	}
 }
 
-/** Replace `{query}` and `{tags}` in a template. */
-export function fillTemplate(template: string, values: {query: string; tags?: string}): string {
-	return template
+/**
+ * Replace the placeholders of a request template: `{query}` (URL-encoded),
+ * `{tags}`, `{limit}`, `{page}`. A placeholder the caller does not supply is
+ * left as it is, so a recipe that names one without declaring it is visible in
+ * the request rather than silently empty. A date range is not a placeholder:
+ * it is declared as `dateFilter` and appended by `filters.ts`, so there is one
+ * way to apply it.
+ */
+export function fillTemplate(
+	template: string,
+	values: {
+		query: string;
+		tags?: string;
+		limit?: number;
+		page?: number;
+	},
+): string {
+	let filled = template
 		.replaceAll('{query}', encodeURIComponent(values.query))
 		.replaceAll('{tags}', values.tags ?? '');
+	if (values.limit !== undefined) filled = filled.replaceAll('{limit}', String(values.limit));
+	if (values.page !== undefined) filled = filled.replaceAll('{page}', String(values.page));
+	return filled;
 }

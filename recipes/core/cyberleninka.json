@@ -4,7 +4,9 @@
 	"kind": "json",
 	"url": "https://cyberleninka.ru/api/search",
 	"method": "POST",
-	"body": "{\"mode\":\"articles\",\"q\":\"{query}\",\"size\":10,\"from\":0}",
+	"body": "{\"mode\":\"articles\",\"q\":\"{query}\",\"size\":{limit},\"from\":{page}}",
+	"limit": 100,
+	"paging": {"pageOffset": true},
 	"headers": {
 		"content-type": "application/json",
 		"accept": "application/json",

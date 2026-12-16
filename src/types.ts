@@ -10,19 +10,50 @@ export type FieldSpec = {
 	required?: boolean;
 };
 
+/**
+ * How an engine takes a date range.
+ *
+ * `param` + `value` is a URL parameter: `value` is a template with `{value}`
+ * (the date as given, `YYYY-MM-DD`) or `{unix}` (the same day as unix
+ * seconds). Values that share a `param` are comma-joined, because Crossref
+ * (`filter=from-pub-date:X,until-pub-date:Y`) and HN
+ * (`numericFilters=created_at_i>X,created_at_i<Y`) reject a repeated parameter
+ * with 400.
+ *
+ * `query` is a suffix appended to the search text instead, for engines that
+ * take the range inside `q=` (GitHub `pushed:`, Zenodo `publication_date:`).
+ */
+export type DateFilter = {param?: string; value?: string; query?: string};
+
+/**
+ * How an engine pages. `{page}` is the 1-based page number, or — with
+ * `pageOffset` — the item offset `(page - 1) * limit`, for APIs that take
+ * `offset`/`from`/`skip` instead of a page number. `pageStart` is the number
+ * the first page carries (0 for Algolia).
+ */
+export type Paging = {pageStart?: number; pageOffset?: boolean};
+
 export type EngineBase = {
 	name: string;
 	/** `web`, `academic`, `code`, `reference`, `news`, `media`. */
 	category: string;
 	/** Try-before position inside a category; default 100, ties broken by name. */
 	order?: number;
-	/** URL template; `{query}` is replaced by the URL-encoded query. */
+	/**
+	 * URL template. `{query}` is replaced by the URL-encoded query, `{limit}`
+	 * by the page size, and `{page}` by the page number. A date range is not a
+	 * placeholder: it is declared as `dateFilter` and appended by `filters.ts`.
+	 */
 	url: string;
 	method?: 'GET' | 'POST';
 	/** Request body for POST; `{query}` is replaced. */
 	body?: string;
 	headers?: Record<string, string>;
-	/** Maximum results this engine returns. */
+	/**
+	 * Hard cap on the page size this engine is asked for; the call's `limit`
+	 * wins when it is smaller. Set it to the API's own maximum (GitHub 100,
+	 * StackExchange 100) so a larger `limit` is not silently cut.
+	 */
 	limit?: number;
 	/** Per-query budget in milliseconds. */
 	timeoutMs?: number;
@@ -40,6 +71,16 @@ export type EngineBase = {
 	queryStyle?: 'text' | 'tags';
 	/** Minimum spacing between requests to this engine, in milliseconds. */
 	minIntervalMs?: number;
+	/** How the engine takes a date range; absent means it takes none. */
+	dateFilter?: {since?: DateFilter; until?: DateFilter};
+	/** How the engine pages; absent means it takes no page parameter. */
+	paging?: Paging;
+	/**
+	 * How the engine sorts, by the closed vocabulary `relevance` (the default,
+	 * usually no parameter at all) and `date` (newest first). The value is a
+	 * URL fragment, e.g. `sort=published&order=desc`.
+	 */
+	sort?: {date?: string};
 	/**
 	 * A per-IP budget that persists across sessions: one reservation is taken
 	 * before each request, and a 429 exhausts the whole window. Stored in the
@@ -109,4 +150,6 @@ export type SearchResponse = {
 	failures: EngineFailure[];
 	/** Items skipped because a required field was missing (summed across engines). */
 	skipped: number;
+	/** Engines that answered but do not support the requested date range or sort. */
+	filtersIgnored: string[];
 };

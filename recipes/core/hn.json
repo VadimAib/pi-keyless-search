@@ -2,7 +2,10 @@
 	"name": "hn",
 	"category": "news",
 	"kind": "json",
-	"url": "https://hn.algolia.com/api/v1/search?query={query}&hitsPerPage=10",
+	"url": "https://hn.algolia.com/api/v1/search?query={query}&hitsPerPage={limit}&page={page}",
+	"limit": 100,
+	"dateFilter": {"since": {"param": "numericFilters", "value": "created_at_i>{unix}"}, "until": {"param": "numericFilters", "value": "created_at_i<{unix}"}},
+	"paging": {"pageStart": 0},
 	"results": "hits",
 	"fields": {
 		"title": {"path": "title"},

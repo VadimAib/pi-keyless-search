@@ -2,7 +2,10 @@
 	"name": "doaj",
 	"category": "academic",
 	"kind": "json",
-	"url": "https://doaj.org/api/search/articles/{query}?pageSize=10",
+	"url": "https://doaj.org/api/search/articles/{query}?pageSize={limit}&page={page}",
+	"limit": 100,
+	"paging": {},
+	"sort": {"date": "sort=created_date:desc"},
 	"results": "results",
 	"disabled": true,
 	"fields": {

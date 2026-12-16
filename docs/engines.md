@@ -7,6 +7,48 @@ Re-run before trusting a row: sites change. Commands: `npm run smoke` (one
 query per enabled category plus a few opt-in engines) and
 `node scripts/probe.mjs` (one request per recipe, full verdict list).
 
+## Filters: what each API takes (measured 2026-12-16)
+
+One request per row, 200 with a changed result set = the parameter was applied
+(`.dev/measure-filters.mjs`, `.dev/measure-site.mjs`). `page` is the parameter
+the recipe uses; `offset` means the recipe sends `(page-1)*limit`.
+
+| Engine | date range | page | sort | domain (`site:`) |
+|---|---|---|---|---|
+| Crossref | `filter=from-pub-date:` / `until-pub-date:` ✓ | `offset` ✓ | `sort=published&order=desc` ✓ | ✗ (`query.container-title` only) |
+| HN (Algolia) | `numericFilters=created_at_i>…` ✓ | `page` ✓ (0-based) | ✗ — `search_by_date` is a different endpoint | `restrictSearchableAttributes=url` ✓, but it searches the URL field *instead of* the text |
+| GitHub | `pushed:>дата` ✓ (297 471 → 163 865) | `page` ✓ | `sort=updated&order=desc` ✓ | `user:`/`org:` ✓; `repo:` → 422 |
+| Open Library | ✗ — `first_publish_year` is an exact year (22 588 → 201), `last_publish_year` is ignored (total unchanged) | `page` ✓ | `sort=new` ✓ | ✗ |
+| StackExchange | `fromdate`/`todate` (unix) ✓ | `page` ✓ | `sort=creation` ✓ | `site=` is the SE site, not a domain |
+| npm | ✗ | `from` (offset) ✓ | ✗ | ✗ |
+| Openverse | ✗ | `page` ✓ | ✗ | `source=flickr` ✓ |
+| Zenodo | `publication_date:[…]` ✓ (101 268 → 6 410) | `page` ✓ | `sort=mostrecent` ✓ | ✗ |
+| DOAJ | ✗ | `page` ✓ | `sort=created_date:desc` ✓ | ✗ |
+| dev.to | ✗ | `page` ✓ | ✗ | ✗ |
+| GitLab | ✗ | `page` ✓ | `order_by=created_at&sort=desc` ✓ | ✗ |
+| Hugging Face | ✗ | ✗ (only `limit`) | `sort=lastModified&direction=-1` ✓ | ✗ |
+| NuGet | ✗ | `skip` (offset) ✓ | ✗ | ✗ |
+| Packagist / RubyGems / Docker Hub | ✗ | `page` ✓ | ✗ | ✗ |
+
+RubyGems ignores the page size: `search.json` always answers 30 records and has
+no size parameter (measured: `baseline 200 30 items`, `page=2 200 30 items`), so
+its recipe declares no `limit` — a `limit` there would suggest control it does
+not have.
+| Internet Archive | `q=… AND date:[…]` ✓ (179 656 → 6 055) | `page` ✓ | ✗ | ✗ |
+| CyberLeninka | ✗ | `from` in the POST body ✓ | ✗ | ✗ |
+| Europe PMC | `FIRST_PDATE:[…]` in `query` — 2 of 2 requests timed out at 20 s | `cursorMark` (opaque, not wired) | `sort=P_PDATE_D` — timed out | ✗ |
+| Mwmbl / Wiby | ✗ | ✗ | ✗ | ✗ |
+
+Two shapes, both declarative: a URL parameter (`{"param": "filter", "value":
+"from-pub-date:{value}"}`) or a suffix on the search text (`{"query": "
+pushed:>{value}"}`). Values that share a parameter are comma-joined, because
+Crossref answers **400** to two `filter=` parameters and HN does the same to
+two `numericFilters=` (measured).
+
+Europe PMC keeps its `dateFilter` and `sort` declared even though both timed
+out: the engine is opt-in and already has an `onTimeout` fallback, so a range
+that times out fails as a timeout, not as a silently unfiltered answer.
+
 ## Works: 200 + JSON, keyless
 
 | Engine | Category | Limit seen | Notes |
@@ -71,6 +113,34 @@ The probe machine rewrites some names: `example.com` resolves to
 not an engine regression. Known-good hosts for live PDF/fetch checks: `orimi.com`,
 `pdfobject.com`, `arxiv.org`.
 
+## Cloudflare: what a plain client and a TLS-impersonating one get (2026-12-16)
+
+Same URL, three clients: this package's `httpGet` (Chrome headers, Node TLS),
+plain `fetch`, and `webveil` 0.17.0 with libcurl-impersonate 2.1.1
+(`webveil doctor`: `impersonating: true`, target `chrome146`,
+`libcurl/8.21.0-IMPERSONATE BoringSSL`).
+
+| URL | this package | plain fetch | webveil (TLS impersonation) |
+|---|---|---|---|
+| `www.npmjs.com/package/cheerio` | 403 | 403 | **403** |
+| `npmjs.com/package/cheerio` (apex) | 403 (after a 301 to www) | — | **200, real markdown** |
+| `stackoverflow.com/questions/…` | 403 | 403 | 403 |
+| `reddit.com/r/node/…` | 403 | 403 | 403 |
+| `zhihu.com/question/…` | 403 | 403 | 403 |
+| `medium.com/@nodejs/…` | 403 | 403 | 403 |
+| `g2.com/products/…` | 403 | 403 | 403 |
+| `github.com/cheeriojs/cheerio` (control) | 200, 335 165 B, 1042 ms | 200 | 200 |
+
+Conclusion: TLS impersonation buys one site and only through its apex host, at
+the cost of a 3.8 MB native package per platform (`@searchcast/libcurl-win32-x64`).
+It is not adopted. The `__cf_bm` cookie from the apex redirect does not help a
+Node client either (403 with and without it).
+
+Working alternatives, all measured 200: `registry.npmjs.org/cheerio` (169 055 B
+JSON with the readme), `api.stackexchange.com/2.3/questions/11227809?filter=withbody`
+(4 585 B), `medium.com/feed/@nodejs` (50 835 B RSS). Reddit has none:
+`.json` and `old.reddit.com` are 403 too.
+
 ## Notes
 
 - Pacing: a recipe's `minIntervalMs` spaces requests to that engine (GitHub 6000,
@@ -82,6 +152,15 @@ not an engine regression. Known-good hosts for live PDF/fetch checks: `orimi.com
 - Query shaping: `queryStyle: "tags"` turns a free-text query into repeated
   `tag=` parameters (dev.to); `onTimeout` retries a timed-out query once with a
   shorter prefix (Europe PMC).
+- Page size: `{limit}` in the URL is the call's `limit` capped by the recipe's
+  `limit`. Before 2026-12-16 the size was hardcoded (`rows=10`, `per_page=10`, …)
+  in 13 recipes, so `limit: 20` returned 10 results; measured after the change,
+  `hn` with `limit: 20` returns 20.
+- Egress: no proxy/Tor support, and none planned (decision 2026-12-16). Tor
+  would break the per-IP quotas the engines rely on (Mwmbl 1000/month is per IP,
+  shared by every Tor exit user) and Node has no built-in proxy for
+  `http.request`, so it would mean a new dependency plus a rewrite of the HTTP
+  layer. Revisit only if anonymity becomes a requirement.
 - CyberLeninka needs the **full Chrome header set** (`sec-fetch-*`, `sec-ch-ua`): a bare
   Chrome UA gets 403, no UA gets 200, the full set gets 200.
 - PubMed is two-step (`esearch` → `esummary`); the runner is one-step, so Europe PMC

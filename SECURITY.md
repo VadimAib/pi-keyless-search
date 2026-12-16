@@ -29,4 +29,15 @@ and what an attacker gains. Expect an answer within a week.
 - A page that serves malicious content: the text is returned to the model, not
   executed. Scripts, styles and iframes are dropped before rendering.
 - Sites that block plain HTTP clients (Cloudflare 403): a refusal, not a
-  vulnerability.
+  vulnerability. Measured 2026-12-16: TLS impersonation does not get them
+  either, so this is not a gap this package can close cheaply.
+
+## Known advisories in dependencies
+
+`npm audit` reports 4 moderate advisories in `css-what@6.2.2`, pulled in by
+`cheerio@1.2.0` (the latest). The advisories need an attacker-controlled CSS
+selector: one re-emits raw structural delimiters, two overflow the parser on a
+deeply nested selector. Selectors here come only from a recipe, which is
+trusted config (see above), and no tool parameter reaches the selector parser.
+`npm audit fix --force` would downgrade `cheerio` to 0.22.0, which is worse than
+the advisory, so the finding is accepted until `cheerio` updates `css-what`.

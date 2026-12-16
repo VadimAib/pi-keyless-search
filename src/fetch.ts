@@ -1,5 +1,5 @@
 import {isIP} from 'node:net';
-import {httpGet, isPrivateAddress} from './http.js';
+import {httpGet, HttpError, isPrivateAddress} from './http.js';
 import {FetchCache} from './cache.js';
 import {htmlToMarkdown} from './markdown.js';
 import {pdfToText} from './pdf.js';
@@ -194,25 +194,39 @@ export async function fetchPage(
 	const cached = options.cache?.get(FetchCache.key(raw, maxChars));
 	if (cached) return cached;
 	const url = options.allowPrivate ? new URL(raw) : assertPublicUrl(raw);
-	const result = await httpGet(url.href, {
-		timeoutMs: options.timeoutMs,
-		signal: options.signal,
-		maxBytes: MAX_BYTES,
-		// The guard checks the address at connect time, so a redirect to a
-		// public name that resolves to a private address is refused too. The
-		// test seam excuses the original loopback host only.
-		allowPrivate: options.allowPrivate ? url.hostname : false,
-		guardUrl: (hop) => {
-			if (!options.allowPrivate || hop.hostname !== url.hostname) assertPublicUrl(hop.href);
-		},
-		// Refuse a certainly-binary body from the headers, before it is downloaded.
-		onHeaders: (headers) => {
-			const type = mediaType(String(headers['content-type'] ?? ''));
-			if (clearlyBinary(type)) {
-				throw new Error(`cannot read ${type} as text; web_fetch handles HTML, text, JSON and PDF`);
-			}
-		},
-	});
+	let result: Awaited<ReturnType<typeof httpGet>>;
+	try {
+		result = await httpGet(url.href, {
+			timeoutMs: options.timeoutMs,
+			signal: options.signal,
+			maxBytes: MAX_BYTES,
+			// The guard checks the address at connect time, so a redirect to a
+			// public name that resolves to a private address is refused too. The
+			// test seam excuses the original loopback host only.
+			allowPrivate: options.allowPrivate ? url.hostname : false,
+			guardUrl: (hop) => {
+				if (!options.allowPrivate || hop.hostname !== url.hostname) assertPublicUrl(hop.href);
+			},
+			// Refuse a certainly-binary body from the headers, before it is downloaded.
+			onHeaders: (headers) => {
+				const type = mediaType(String(headers['content-type'] ?? ''));
+				if (clearlyBinary(type)) {
+					throw new Error(`cannot read ${type} as text; web_fetch handles HTML, text, JSON and PDF`);
+				}
+			},
+		});
+	} catch (error) {
+		// A 403 from a bot-protection edge is not a broken URL: say what it is
+		// and what to do instead, since a retry cannot help.
+		if (error instanceof HttpError && error.status === 403) {
+			throw new Error(
+				`${url.hostname} refused the request (HTTP 403): the site blocks non-browser clients. ` +
+					'Try the site\'s own API or a mirror (e.g. registry.npmjs.org for npm, ' +
+					'api.stackexchange.com for Stack Overflow), or another source',
+			);
+		}
+		throw error;
+	}
 
 	const kind = classify(result.contentType, result.bytes);
 	if (kind === 'binary') {

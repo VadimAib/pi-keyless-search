@@ -2,7 +2,10 @@
 	"name": "openlibrary",
 	"category": "reference",
 	"kind": "json",
-	"url": "https://openlibrary.org/search.json?q={query}&limit=10",
+	"url": "https://openlibrary.org/search.json?q={query}&limit={limit}&page={page}",
+	"limit": 100,
+	"paging": {},
+	"sort": {"date": "sort=new"},
 	"results": "docs",
 	"urlPrefix": "https://openlibrary.org",
 	"fields": {

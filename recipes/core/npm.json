@@ -2,7 +2,9 @@
 	"name": "npm",
 	"category": "code",
 	"kind": "json",
-	"url": "https://registry.npmjs.org/-/v1/search?text={query}&size=10",
+	"url": "https://registry.npmjs.org/-/v1/search?text={query}&size={limit}&from={page}",
+	"limit": 250,
+	"paging": {"pageOffset": true},
 	"results": "objects",
 	"fields": {
 		"title": {"path": "package/name"},

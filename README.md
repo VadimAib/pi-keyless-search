@@ -41,14 +41,44 @@ producing engine named, e.g.
 | `query` | The search text. |
 | `category` | `web` (default), `academic`, `code`, `reference`, `news`, `media`. Picks the enabled engines of that intent. |
 | `engines` | Explicit engine names, in order; overrides `category`. |
-| `limit` | Maximum results (default 10). |
+| `limit` | Maximum results (default 10). Reaches the engine as its page size, capped by the recipe's own `limit`. |
 | `mode` | `all` (default for a category) queries every enabled engine and merges; `first` (default for an explicit list) stops at the first answer. |
+| `since` | Only results published on or after this day (`YYYY-MM-DD`). |
+| `until` | Only results published before this day (`YYYY-MM-DD`). |
+| `page` | Page number, 1-based (default 1). |
+| `sort` | `relevance` (default) or `date` (newest first, where the engine supports it). |
+
+**Filters.** A date range, a page and a sort order are passed only to the
+engines whose recipe declares how to take them; the rest are named in
+`details.filtersIgnored` (and the text ends with `(filter not applied by: …)`),
+so an answer that looks filtered never silently is not. When *no* engine in the
+chain supports the requested filter the call is an error — drop the filter or
+name an engine that supports it. `page` is not listed there: an engine without
+paging simply answers page 1.
+
+Which engines take what (measured 2026-12-16, see `docs/engines.md`):
+
+| Filter | Engines |
+|---|---|
+| date range | crossref, hn, github, stackexchange, zenodo, archive, europepmc (slow) |
+| page | crossref, hn, github, openlibrary, stackexchange, npm, openverse, zenodo, doaj, devto, gitlab, nuget, packagist, rubygems, dockerhub, archive, cyberleninka |
+| `sort: "date"` | crossref, github, openlibrary, stackexchange, zenodo, doaj, gitlab, huggingface, europepmc |
+
+`site:` is deliberately not a parameter: a real domain filter exists only on
+GitHub (`user:`/`org:`), Openverse (`source=`) and HN (which then searches the
+URL field *instead of* the text), so one parameter would mean three different
+things. Engine query syntax passes through instead —
+`web_search(query: "linear user:facebook", engines: ["github"])` works because
+the query goes into `q=` as given.
 
 **Merging.** In `all` mode, up to three engines run at once. Their answers are
 interleaved by rank (first result of each engine, then second, …) and
 duplicates are dropped by normalised URL before the limit is applied. Every
 result names its engine; every engine that did not contribute is listed under
-`failures` with a reason.
+`failures` with a reason. Ranking across engines stays round-robin on purpose:
+the scores are not comparable (Crossref has none, HN has `points`, GitHub
+`score`, npm `score.final`), so a normalised score would be invented, not
+measured.
 
 **Empty is not broken.** An engine that answers with nothing is not a failure:
 the answer was empty, not the request. When every engine answers empty the tool
@@ -101,6 +131,33 @@ The check runs inside the DNS lookup, so the address that is validated is the
 address the socket connects to: a redirect, or a name that changes its answer
 between check and connect (DNS rebinding), cannot reach a private address. The
 original URL and every redirect hop are also checked by name.
+
+### Sites that block non-browser clients
+
+Some sites answer `403` to any plain HTTP client, whatever the headers: npmjs.com,
+stackoverflow.com, reddit.com, zhihu.com, medium.com, g2.com. This is a
+Cloudflare bot-management decision, and it is **not** fixed by imitating a
+browser's TLS fingerprint: measured 2026-12-16, `webveil` (libcurl-impersonate,
+Chrome 146 fingerprint) got `403` from `www.npmjs.com`, stackoverflow, reddit,
+zhihu, medium and g2 as well — only the apex `npmjs.com` URL answered `200`.
+The fix would be a 3.8 MB native dependency per platform for one site, so this
+package accepts the refusal and says so:
+
+```
+web_fetch: www.npmjs.com refused the request (HTTP 403): the site blocks
+non-browser clients. Try the site's own API or a mirror (e.g.
+registry.npmjs.org for npm, api.stackexchange.com for Stack Overflow), or
+another source
+```
+
+The content is usually reachable another way (all measured `200`):
+
+| Site | Working alternative |
+|---|---|
+| npmjs.com | `registry.npmjs.org/<pkg>` (JSON, includes the readme) |
+| stackoverflow.com | `api.stackexchange.com/2.3/questions/<id>?site=stackoverflow&filter=withbody` |
+| medium.com | `medium.com/feed/@<user>` (RSS) |
+| reddit.com | none found: `.json` and `old.reddit.com` are `403` too |
 
 ## Built-in engines
 
@@ -185,22 +242,86 @@ Drop a JSON recipe in a directory named by `config.recipes`, or in
   "name": "myapi",
   "category": "web",
   "kind": "json",
-  "url": "https://api.example.com/search?q={query}",
+  "url": "https://api.example.com/search?q={query}&n={limit}&page={page}",
   "results": "items",
   "fields": {
     "title": { "path": "title" },
     "url": { "path": "link" },
     "snippet": { "path": "excerpt" }
   },
-  "limit": 10,
+  "limit": 100,
   "timeoutMs": 15000,
   "order": 50,
-  "minIntervalMs": 1000
+  "minIntervalMs": 1000,
+  "paging": {},
+  "dateFilter": {
+    "since": { "param": "from", "value": "{value}" },
+    "until": { "param": "to", "value": "{value}" }
+  },
+  "sort": { "date": "sort=created&order=desc" }
 }
 ```
 
 `limit` and `timeoutMs` are optional: the defaults are 10 results and 15 s, so
-a recipe only needs them when it differs from the default.
+a recipe only needs them when it differs from the default. `limit` is also the
+cap on the page size the engine is asked for: a call with a larger `limit` is
+cut to it, so set it to the API's own maximum (GitHub and StackExchange 100).
+
+### Placeholders
+
+| Placeholder | Filled with |
+|---|---|
+| `{query}` | the query, URL-encoded |
+| `{tags}` | repeated `tag=` parameters (see `queryStyle`) |
+| `{limit}` | the page size for this call (the call's `limit`, capped by the recipe's `limit`) |
+| `{page}` | the page number, or the item offset with `paging.pageOffset` |
+
+A placeholder nothing fills is refused at load, so a request cannot go out
+with a literal `{page}` in it. A date range is not a placeholder: it is
+declared as `dateFilter` (below), so there is one way to apply it.
+
+### Paging
+
+`"paging": {}` means the API takes a 1-based page number in `{page}`.
+`"paging": {"pageStart": 0}` is for Algolia (HN), whose first page is 0.
+`"paging": {"pageOffset": true}` sends the item offset `(page - 1) * limit`
+instead, for APIs that take `offset`/`from`/`skip` (Crossref, npm, NuGet,
+CyberLeninka). `{page}` works in `body` too, so a POST engine can page.
+
+### Date range
+
+A date filter is either a URL parameter or a suffix on the search text:
+
+```json
+"dateFilter": {
+  "since": { "param": "filter", "value": "from-pub-date:{value}" },
+  "until": { "param": "filter", "value": "until-pub-date:{value}" }
+}
+```
+
+`{value}` is the date as given (`YYYY-MM-DD`), `{unix}` the same day as unix
+seconds (HN, StackExchange). Values that share a `param` are **comma-joined**
+into one parameter — Crossref and HN answer 400 to a repeated `filter=` /
+`numericFilters=` — so the example above sends
+`filter=from-pub-date:2024-01-01,until-pub-date:2024-12-31`.
+
+Engines that take the range inside the query text use `query` instead:
+
+```json
+"dateFilter": {"since": {"query": " pushed:>{value}"}}
+```
+
+An engine with no `dateFilter` is reported in `details.filtersIgnored` when a
+range is asked for. Open Library is the example: its `first_publish_year` is an
+exact year, not a range, so it declares none rather than answer a narrower
+question than the one asked.
+
+### Sort
+
+`"sort": {"date": "sort=published&order=desc"}` maps the closed vocabulary
+`sort: "date"` onto the engine's own parameter. `relevance` is the default and
+needs no entry. An engine without a `date` entry is reported in
+`details.filtersIgnored` when `sort: "date"` is asked for.
 
 `kind: "html"` instead of `"json"` uses CSS selectors: `item` names one result,
 `fields` use `selector` (and optionally `attr`, e.g. `href`), and optional
@@ -359,9 +480,12 @@ cannot be installed together: the second registration conflicts. To switch:
 What is better here: `web_fetch` returns Markdown with links and code fences
 and marks a cut page with `[truncated]`; PDFs are text-extracted; non-UTF-8
 pages decode; per-engine quotas and rate-limit parks persist across restarts;
-`/websearch doctor` shows what is in force. What is not: Cloudflare-protected
-sites that answer 403 to a plain HTTP client (npmjs.com, stackoverflow.com,
-reddit.com) are refused here too, and there is no proxy/egress setting.
+`/websearch doctor` shows what is in force; `web_search` takes a date range, a
+page and a sort order where the engine supports them. What is not:
+Cloudflare-protected sites that answer 403 to a plain HTTP client (npmjs.com,
+stackoverflow.com, reddit.com) are refused here too — webveil's TLS
+impersonation does not get them either (measured 2026-12-16) — and there is no
+proxy/egress setting.
 
 ## License
 

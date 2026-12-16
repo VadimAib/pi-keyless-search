@@ -1,5 +1,7 @@
 import {runHtmlEngine} from './engine-html.js';
 import {runJsonEngine} from './engine-json.js';
+import {hasFilters, unsupported} from './filters.js';
+import type {Filters} from './filters.js';
 import {HttpError} from './http.js';
 import {pacer} from './pace.js';
 import {firstWords} from './query.js';
@@ -23,6 +25,8 @@ export type SearchOptions = {
 	quota?: QuotaGate;
 	/** Per-engine minIntervalMs overrides by recipe name; win over the recipe field. */
 	pacing?: Record<string, number>;
+	/** A date range, a page, a sort order; see `readFilters`. */
+	filters?: Filters;
 };
 
 /** How many fan-out engines may be in flight at once. */
@@ -63,6 +67,7 @@ async function run(
 	signal: AbortSignal | undefined,
 	gate: QuotaGate | undefined,
 	pacing: Record<string, number> | undefined,
+	filters: Filters | undefined,
 	timeoutMs?: number,
 ) {
 	const parked = gate?.parkedUntil(engine) ?? 0;
@@ -74,8 +79,8 @@ async function run(
 	}
 	try {
 		return await (engine.kind === 'json'
-			? runJsonEngine(engine, query, {limit, signal, timeoutMs})
-			: runHtmlEngine(engine, query, {limit, signal, timeoutMs}));
+			? runJsonEngine(engine, query, {limit, signal, timeoutMs, filters})
+			: runHtmlEngine(engine, query, {limit, signal, timeoutMs, filters}));
 	} catch (error) {
 		if (error instanceof HttpError && error.kind === 'blocked') {
 			if (error.retryAfterMs) {
@@ -87,7 +92,7 @@ async function run(
 		if (error instanceof HttpError && error.kind === 'timeout' && engine.onTimeout) {
 			const shortened = firstWords(query, engine.onTimeout.words);
 			if (shortened !== undefined) {
-				return run(engine, shortened, limit, signal, gate, pacing, engine.onTimeout.timeoutMs);
+				return run(engine, shortened, limit, signal, gate, pacing, filters, engine.onTimeout.timeoutMs);
 			}
 		}
 		throw error;
@@ -148,29 +153,33 @@ async function searchFirst(
 	signal: AbortSignal | undefined,
 	gate: QuotaGate | undefined,
 	pacing: Record<string, number> | undefined,
+	filters: Filters,
 ): Promise<SearchResponse> {
 	const failures: EngineFailure[] = unknown.map((name) => ({engine: name, reason: 'no such engine'}));
 	let skipped = 0;
 	let answered = 0;
+	const filtersIgnored: string[] = [];
 	for (const engine of chain) {
 		signal?.throwIfAborted();
 		try {
-			const answer = await run(engine, query, limit, signal, gate, pacing);
+			const answer = await run(engine, query, limit, signal, gate, pacing, filters);
 			skipped += answer.skipped;
 			answered++;
+			if (unsupported(engine, filters).length > 0) filtersIgnored.push(engine.name);
 			if (answer.results.length > 0) {
 				return {
 					results: answer.results.map((result) => ({...result, engine: engine.name})),
 					engines: [engine.name],
 					failures,
 					skipped,
+					filtersIgnored,
 				};
 			}
 		} catch (error) {
 			failures.push({engine: engine.name, reason: failureReason(engine, error)});
 		}
 	}
-	if (answered > 0) return {results: [], engines: [], failures, skipped};
+	if (answered > 0) return {results: [], engines: [], failures, skipped, filtersIgnored};
 	throw new Error(
 		`every engine failed: ${failures.map((failure) => `${failure.engine} (${failure.reason})`).join('; ')}`,
 	);
@@ -185,6 +194,7 @@ async function searchAll(
 	signal: AbortSignal | undefined,
 	gate: QuotaGate | undefined,
 	pacing: Record<string, number> | undefined,
+	filters: Filters,
 ): Promise<SearchResponse> {
 	const answers: (EngineAnswer | undefined)[] = new Array(chain.length);
 	// Indexed by chain position, so the reported order does not depend on which
@@ -198,7 +208,7 @@ async function searchAll(
 			const index = next++;
 			const engine = chain[index];
 			try {
-				const answer = await run(engine, query, limit, signal, gate, pacing);
+				const answer = await run(engine, query, limit, signal, gate, pacing, filters);
 				answers[index] = answer;
 				skipped += answer.skipped;
 			} catch (error) {
@@ -218,11 +228,15 @@ async function searchAll(
 		...unknown.map((name) => ({engine: name, reason: 'no such engine'})),
 		...failures.filter((failure): failure is EngineFailure => failure !== undefined),
 	];
+	// Only an engine that answered can be said to have ignored a filter.
+	const filtersIgnored = chain
+		.filter((engine, index) => answers[index] !== undefined && unsupported(engine, filters).length > 0)
+		.map((engine) => engine.name);
 	if (contributing.length === 0) {
 		// An engine that answered with nothing is not a failure: it answered.
 		// Only a chain where every engine errored is an error.
 		if (answers.some((answer) => answer !== undefined)) {
-			return {results: [], engines: [], failures: ordered, skipped};
+			return {results: [], engines: [], failures: ordered, skipped, filtersIgnored};
 		}
 		throw new Error(
 			`every engine failed: ${ordered.map((failure) => `${failure.engine} (${failure.reason})`).join('; ')}`,
@@ -234,6 +248,7 @@ async function searchAll(
 		engines: contributing.map((engine) => engine.name),
 		failures: ordered,
 		skipped,
+		filtersIgnored,
 	};
 }
 
@@ -294,8 +309,24 @@ export async function search(
 		);
 	}
 
+	const filters = options.filters ?? {};
+	// A filter no engine in the chain can honour would answer a different
+	// question than the one asked: say so instead of returning unfiltered hits.
+	if (hasFilters(filters) && chain.every((engine) => unsupported(engine, filters).length > 0)) {
+		const asked = [
+			filters.since ? `since ${filters.since}` : '',
+			filters.until ? `until ${filters.until}` : '',
+			filters.sort === 'date' ? 'sort date' : '',
+		]
+			.filter(Boolean)
+			.join(', ');
+		throw new Error(
+			`no engine in the chain supports ${asked} (${chain.map((engine) => engine.name).join(', ')}); drop the filter or name an engine that supports it`,
+		);
+	}
+
 	const mode = options.mode ?? (options.engines?.length ? 'first' : 'all');
 	return mode === 'first'
-		? searchFirst(chain, unknown, query, limit, options.signal, options.quota, options.pacing)
-		: searchAll(chain, unknown, query, limit, options.signal, options.quota, options.pacing);
+		? searchFirst(chain, unknown, query, limit, options.signal, options.quota, options.pacing, filters)
+		: searchAll(chain, unknown, query, limit, options.signal, options.quota, options.pacing, filters);
 }

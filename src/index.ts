@@ -4,6 +4,7 @@ import {loadConfig} from './config.js';
 import type {Config} from './config.js';
 import {clearState, doctor} from './doctor.js';
 import {fetchPage, clampMaxChars} from './fetch.js';
+import {readFilters} from './filters.js';
 import {QuotaStore, quotaGate, quotaPath} from './quota.js';
 import {loadEngines} from './recipes.js';
 import type {SearchResponse} from './types.js';
@@ -77,6 +78,25 @@ const SEARCH_PARAMETERS = {
 			enum: ['all', 'first'],
 			description:
 				'"all" (default for a category) queries every enabled engine and merges; "first" (default for an explicit engine list) stops at the first answer',
+		},
+		since: {
+			type: 'string',
+			description:
+				'Only results published on or after this day (YYYY-MM-DD). Engines that take no date filter are listed in details.filtersIgnored; a chain where none supports it is an error',
+		},
+		until: {
+			type: 'string',
+			description: 'Only results published before this day (YYYY-MM-DD), exclusive',
+		},
+		page: {
+			type: 'number',
+			description:
+				'Page number, 1-based (default 1). Engines without paging answer page 1',
+		},
+		sort: {
+			type: 'string',
+			enum: ['relevance', 'date'],
+			description: '"relevance" (default) or "date" (newest first, where the engine supports it)',
 		},
 	},
 	required: ['query'],
@@ -184,12 +204,15 @@ function renderSearch(response: SearchResponse): string {
 	const failed = response.failures.length
 		? `\n\n(failed: ${response.failures.map((entry) => `${entry.engine}: ${entry.reason}`).join('; ')})`
 		: '';
-	if (response.results.length === 0) return `No results.${failed}`;
+	const ignored = response.filtersIgnored.length
+		? `\n\n(filter not applied by: ${response.filtersIgnored.join(', ')})`
+		: '';
+	if (response.results.length === 0) return `No results.${failed}${ignored}`;
 	const lines = response.results.map(
 		(result, index) =>
 			`${index + 1}. ${result.title} [${result.engine}]\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
 	);
-	return `${lines.join('\n\n')}${failed}`;
+	return `${lines.join('\n\n')}${failed}${ignored}`;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -202,6 +225,7 @@ export default function (pi: ExtensionAPI) {
 		promptGuidelines: [
 			'Use web_search before answering factual, current or technical questions; do not rely on the model alone for things you can check.',
 			'Pass a category to web_search when the question is academic, about code, about books or references, or about news.',
+			'Pass since/until (YYYY-MM-DD) or sort: "date" to web_search only when the question needs a date range or the newest items; most engines take no date filter and say so in details.filtersIgnored.',
 			'Cite the URLs that web_search returned in the answer, so the user can check the claims.',
 		],
 		parameters: SEARCH_PARAMETERS,
@@ -217,8 +241,14 @@ export default function (pi: ExtensionAPI) {
 				const limit = typeof params.limit === 'number' ? params.limit : config.limit;
 				const mode =
 					params.mode === 'all' || params.mode === 'first' ? params.mode : config.mode;
+				const filters = readFilters({
+					since: params.since,
+					until: params.until,
+					page: params.page,
+					sort: params.sort,
+				});
 
-				const cacheKey = SearchCache.key(query, category, engines, limit, mode);
+				const cacheKey = SearchCache.key(query, category, engines, limit, mode, filters);
 				const cached = cacheFor(config).get(cacheKey);
 				if (cached) {
 					return text(renderSearch(cached), {
@@ -227,6 +257,7 @@ export default function (pi: ExtensionAPI) {
 						count: cached.results.length,
 						failures: cached.failures,
 						skipped: cached.skipped,
+						filtersIgnored: cached.filtersIgnored,
 					});
 				}
 
@@ -241,11 +272,18 @@ export default function (pi: ExtensionAPI) {
 						cooldownEnabled: config.cooldownEnabled,
 					}),
 					pacing: config.minIntervalMs,
+					filters,
 				});
 				cacheFor(config).set(cacheKey, response);
 				return text(
 					renderSearch(response),
-					{engines: response.engines, count: response.results.length, failures: response.failures, skipped: response.skipped},
+					{
+						engines: response.engines,
+						count: response.results.length,
+						failures: response.failures,
+						skipped: response.skipped,
+						filtersIgnored: response.filtersIgnored,
+					},
 				);
 			} catch (error) {
 				return failure('web_search', (error as Error).message);

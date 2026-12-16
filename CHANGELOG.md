@@ -6,6 +6,34 @@ All notable changes to this package. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `web_search` filters: `since`/`until` (a date range), `page` (pagination) and
+  `sort: "relevance" | "date"`. A recipe declares how its API takes them
+  (`dateFilter`, `paging`, `sort`); an engine that does not support a requested
+  filter is named in `details.filtersIgnored`, and a chain where none supports
+  it is an error instead of an answer that looks filtered.
+- Recipe placeholders `{limit}`, `{page}`, `{since}`, `{until}`. `{limit}` fixes
+  a real bug: 13 recipes hardcoded the page size, so `limit: 20` returned 10.
+- `web_fetch` names a Cloudflare-style `403` for what it is and suggests the
+  site's API or a mirror, instead of a bare `HTTP 403 from <url>`.
+
+### Changed
+
+- Date-filter values that share a URL parameter are comma-joined: Crossref and
+  HN answer `400` to a repeated `filter=` / `numericFilters=` (measured).
+- Open Library declares no date filter: its `first_publish_year` is an exact
+  year, not a range, and `last_publish_year` is ignored.
+
+### Notes
+
+- Cloudflare-protected sites are accepted as out of reach: TLS impersonation
+  (libcurl-impersonate, Chrome 146) gets `403` from `www.npmjs.com`,
+  stackoverflow, reddit, zhihu, medium and g2 as well, so the 3.8 MB native
+  dependency would buy one site. See `docs/engines.md` for the measurements.
+- No proxy/egress support, and none planned: Tor would break the per-IP quotas
+  the engines rely on.
+
 ## [0.1.0] — 2026-12-16
 
 First public release.

@@ -70,3 +70,59 @@ test('an unknown queryStyle is refused at load', () => {
 	const dir = recipeDir({...BAD_BASE, url: 'https://example.org/?q={query}', queryStyle: 'tag'});
 	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /unknown queryStyle/);
 });
+
+test('a {since} placeholder is refused at load: a date range is a dateFilter, not a placeholder', () => {
+	const dir = recipeDir({...BAD_BASE, url: 'https://example.org/?q={query}&from={since}'});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /\{since}\/\{until} are not placeholders/);
+});
+
+test('a {page} placeholder without paging is refused at load', () => {
+	const dir = recipeDir({...BAD_BASE, url: 'https://example.org/?q={query}&page={page}'});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /\{page\} needs "paging"/);
+});
+
+test('paging without a {page} placeholder is refused at load', () => {
+	const dir = recipeDir({...BAD_BASE, url: 'https://example.org/?q={query}', paging: {}});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /"paging" needs a \{page\} placeholder/);
+});
+
+test('a dateFilter entry with neither param+value nor query is refused at load', () => {
+	const dir = recipeDir({
+		...BAD_BASE,
+		url: 'https://example.org/?q={query}',
+		dateFilter: {since: {}},
+	});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /dateFilter.since needs either/);
+});
+
+test('a dateFilter entry with both a url parameter and a query suffix is refused at load', () => {
+	const dir = recipeDir({
+		...BAD_BASE,
+		url: 'https://example.org/?q={query}',
+		dateFilter: {since: {param: 'from', value: '{value}', query: ' pushed:>{value}'}},
+	});
+	assert.throws(() => loadEngines({recipes: [dir], disabled: []}), /not both/);
+});
+
+test('every built-in recipe loads, and its filters are declared consistently', () => {
+	const engines = loadEngines({recipes: [], disabled: []});
+	assert.ok(engines.length > 0);
+	for (const engine of engines) {
+		const templates = [engine.url ?? '', engine.body ?? ''];
+		const declares = (placeholder) => templates.some((template) => template.includes(placeholder));
+		assert.equal(declares('{page}'), engine.paging !== undefined, `${engine.name}: {page} vs paging`);
+		// A date filter may live in the query text instead of the url, so the
+		// placeholder is not required — but a declared one must be filled.
+		for (const [name, filter] of Object.entries(engine.dateFilter ?? {})) {
+			const isUrl = typeof filter.param === 'string';
+			const isQuery = typeof filter.query === 'string';
+			assert.equal(isUrl !== isQuery, true, `${engine.name}: dateFilter.${name} is one form`);
+			if (isUrl) {
+				assert.ok(
+					filter.value.includes('{value}') || filter.value.includes('{unix}'),
+					`${engine.name}: dateFilter.${name} is filled from the date`,
+				);
+			}
+		}
+	}
+});

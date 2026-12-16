@@ -2,7 +2,9 @@
 	"name": "openverse",
 	"category": "media",
 	"kind": "json",
-	"url": "https://api.openverse.org/v1/images/?q={query}&page_size=10",
+	"url": "https://api.openverse.org/v1/images/?q={query}&page_size={limit}&page={page}",
+	"limit": 20,
+	"paging": {},
 	"results": "results",
 	"fields": {
 		"title": {"path": "title"},

@@ -2,7 +2,11 @@
 	"name": "crossref",
 	"category": "academic",
 	"kind": "json",
-	"url": "https://api.crossref.org/works?query={query}&rows=10",
+	"url": "https://api.crossref.org/works?query={query}&rows={limit}&offset={page}",
+	"limit": 100,
+	"dateFilter": {"since": {"param": "filter", "value": "from-pub-date:{value}"}, "until": {"param": "filter", "value": "until-pub-date:{value}"}},
+	"paging": {"pageOffset": true},
+	"sort": {"date": "sort=published&order=desc"},
 	"results": "message/items",
 	"fields": {
 		"title": {"path": "title/0"},

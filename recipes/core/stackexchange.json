@@ -2,7 +2,11 @@
 	"name": "stackexchange",
 	"category": "code",
 	"kind": "json",
-	"url": "https://api.stackexchange.com/2.3/search?order=desc&sort=relevance&intitle={query}&site=stackoverflow",
+	"url": "https://api.stackexchange.com/2.3/search?order=desc&sort=relevance&intitle={query}&site=stackoverflow&pagesize={limit}&page={page}",
+	"limit": 100,
+	"dateFilter": {"since": {"param": "fromdate", "value": "{unix}"}, "until": {"param": "todate", "value": "{unix}"}},
+	"paging": {},
+	"sort": {"date": "sort=creation"},
 	"results": "items",
 	"fields": {
 		"title": {"path": "title"},

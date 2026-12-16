@@ -1,3 +1,5 @@
+import {filterValues, filteredQuery, urlFragments} from './filters.js';
+import type {Filters} from './filters.js';
 import {fillTemplate, httpGet, HttpError} from './http.js';
 import {getPath, getString} from './path.js';
 import {tagQueryString} from './query.js';
@@ -52,12 +54,20 @@ function buildUrl(
 export async function runJsonEngine(
 	engine: JsonEngine,
 	query: string,
-	options: {limit: number; signal?: AbortSignal; timeoutMs?: number},
+	options: {limit: number; signal?: AbortSignal; timeoutMs?: number; filters?: Filters},
 ): Promise<{results: EngineResult[]; skipped: number}> {
-	const tags = engine.queryStyle === 'tags' ? tagQueryString(query) : undefined;
-	const url = fillTemplate(engine.url, {query, tags});
-	const body = engine.body ? fillTemplate(engine.body, {query, tags}) : undefined;
-	const {text} = await httpGet(url, {
+	const filters = options.filters ?? {};
+	const limit = Math.max(1, Math.min(engine.limit ?? options.limit, options.limit));
+	const values = filterValues(engine, filters, limit);
+	const text = filteredQuery(engine, query, filters);
+	const tags = engine.queryStyle === 'tags' ? tagQueryString(text) : undefined;
+	const base = fillTemplate(engine.url, {query: text, tags, ...values});
+	const fragments = urlFragments(engine, filters);
+	const url = fragments.length
+		? `${base}${base.includes('?') ? '&' : '?'}${fragments.join('&')}`
+		: base;
+	const body = engine.body ? fillTemplate(engine.body, {query: text, tags, ...values}) : undefined;
+	const {text: responseText} = await httpGet(url, {
 		method: engine.method,
 		body,
 		headers: engine.headers,
@@ -69,7 +79,7 @@ export async function runJsonEngine(
 
 	let data: unknown;
 	try {
-		data = JSON.parse(text);
+		data = JSON.parse(responseText);
 	} catch {
 		throw new HttpError('recipe', `${engine.name}: the response is not JSON`);
 	}
@@ -79,7 +89,6 @@ export async function runJsonEngine(
 		throw new HttpError('recipe', `${engine.name}: no array at "${engine.results}"`);
 	}
 
-	const limit = Math.max(1, Math.min(engine.limit ?? options.limit, options.limit));
 	const results: EngineResult[] = [];
 	let skipped = 0;
 	for (const item of items) {

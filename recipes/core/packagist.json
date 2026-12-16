@@ -2,7 +2,9 @@
 	"name": "packagist",
 	"category": "code",
 	"kind": "json",
-	"url": "https://packagist.org/search.json?q={query}",
+	"url": "https://packagist.org/search.json?q={query}&per_page={limit}&page={page}",
+	"limit": 100,
+	"paging": {},
 	"results": "results",
 	"disabled": true,
 	"fields": {

@@ -2,7 +2,8 @@
 	"name": "rubygems",
 	"category": "code",
 	"kind": "json",
-	"url": "https://rubygems.org/api/v1/search.json?query={query}",
+	"url": "https://rubygems.org/api/v1/search.json?query={query}&page={page}",
+	"paging": {},
 	"results": "",
 	"disabled": true,
 	"fields": {

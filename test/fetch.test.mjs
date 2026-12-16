@@ -420,3 +420,18 @@ function pdf(content, {flate = false} = {}) {
 		[...objects.map((o) => (Buffer.isBuffer(o) ? o : Buffer.from(o, 'latin1'))), Buffer.from(tail, 'latin1')],
 	);
 }
+
+test('a 403 names the bot protection and suggests an API, not a retry', async () => {
+	await withServer(
+		{routes: {'/blocked': {status: 403, body: '<html>Just a moment...</html>'}}},
+		async (server) => {
+			await assert.rejects(
+				fetchPage(`${server.base}/blocked`, {allowPrivate: true}),
+				(error) =>
+					/refused the request \(HTTP 403\)/.test(error.message) &&
+					/blocks non-browser clients/.test(error.message) &&
+					/api\.stackexchange\.com/.test(error.message),
+			);
+		},
+	);
+});
