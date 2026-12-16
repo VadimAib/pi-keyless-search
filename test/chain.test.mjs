@@ -78,9 +78,8 @@ test('category engines run by order, not by name', async () => {
 			const response = await search([late, early], 'linear b', {limit: 3, category: 'code'});
 
 			assert.deepEqual(response.engines, ['alpha']);
-			assert.equal(response.failures.length, 1);
-			assert.equal(response.failures[0].engine, 'zeta');
-			assert.equal(response.failures[0].reason, 'no results');
+			// An empty answer is not a failure: zeta answered, with nothing.
+			assert.deepEqual(response.failures, []);
 		},
 	);
 });
@@ -180,10 +179,8 @@ test('fan-out never runs more than three engines at once', async () => {
 			engine(server.base, {name: `s${index + 1}`, url: `${server.base}/s${index + 1}.json?q={query}`}),
 		);
 
-		await assert.rejects(
-			() => search(slowEngines, 'linear b', {limit: 3, category: 'web'}),
-			/failed/,
-		);
+		const response = await search(slowEngines, 'linear b', {limit: 3, category: 'web'});
+		assert.deepEqual(response.results, []);
 		assert.ok(maxInFlight >= 3, `expected at least 3 in flight, saw ${maxInFlight}`);
 		assert.ok(maxInFlight <= 3, `expected at most 3 in flight, saw ${maxInFlight}`);
 	});
@@ -241,29 +238,48 @@ test('skipped items are counted when a required field is missing', async () => {
 	);
 });
 
-test('every engine failed: each failure is named in the error', async () => {
+test('an empty answer is no results, not a failure', async () => {
+	await withServer(
+		{routes: {'/empty.json': {body: JSON.stringify({items: []})}}},
+		async (server) => {
+			const empty = engine(server.base, {
+				name: 'empty',
+				url: `${server.base}/empty.json?q={query}`,
+			});
+
+			for (const mode of ['all', 'first']) {
+				const response = await search([empty], 'linear b', {limit: 3, mode});
+				assert.deepEqual(response.results, []);
+				assert.deepEqual(response.engines, []);
+				assert.deepEqual(response.failures, []);
+			}
+		},
+	);
+});
+
+test('every engine errored: each failure is named in the error', async () => {
 	await withServer(
 		{
 			routes: {
 				'/empty.json': {body: JSON.stringify({items: []})},
 			},
 		},
-		async (server) => {
+		server => {
 			const broken = engine(server.base, {
 				name: 'broken',
 				url: `${server.base}/missing.json?q={query}`,
 			});
-			const empty = engine(server.base, {
-				name: 'empty',
-				url: `${server.base}/empty.json?q={query}`,
+			const gone = engine(server.base, {
+				name: 'gone',
+				url: `${server.base}/also-missing.json?q={query}`,
 			});
 
-			await assert.rejects(
-				() => search([broken, empty], 'linear b', {limit: 3}),
+			return assert.rejects(
+				() => search([broken, gone], 'linear b', {limit: 3}),
 				(error) =>
 					/failed/.test(error.message) &&
 					/\bbroken \(/.test(error.message) &&
-					/\bempty \(no results\)/.test(error.message),
+					/\bgone \(/.test(error.message),
 			);
 		},
 	);

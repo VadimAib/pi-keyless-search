@@ -136,8 +136,9 @@ function pickChain(
 /**
  * Search in `first` mode: try the engines in order and stop at the first
  * answer. A blocked engine, a timeout or a broken recipe is recorded as a
- * failure and the chain moves on; an engine that answers with no results is a
- * failure too, since the caller asked for results.
+ * failure and the chain moves on. An engine that answers with no results is
+ * not a failure: it answered, the answer was empty. When every engine failed
+ * the call throws; when at least one answered, the empty answer is returned.
  */
 async function searchFirst(
 	chain: Engine[],
@@ -150,11 +151,13 @@ async function searchFirst(
 ): Promise<SearchResponse> {
 	const failures: EngineFailure[] = unknown.map((name) => ({engine: name, reason: 'no such engine'}));
 	let skipped = 0;
+	let answered = 0;
 	for (const engine of chain) {
 		signal?.throwIfAborted();
 		try {
 			const answer = await run(engine, query, limit, signal, gate, pacing);
 			skipped += answer.skipped;
+			answered++;
 			if (answer.results.length > 0) {
 				return {
 					results: answer.results.map((result) => ({...result, engine: engine.name})),
@@ -163,11 +166,11 @@ async function searchFirst(
 					skipped,
 				};
 			}
-			failures.push({engine: engine.name, reason: 'no results'});
 		} catch (error) {
 			failures.push({engine: engine.name, reason: failureReason(engine, error)});
 		}
 	}
+	if (answered > 0) return {results: [], engines: [], failures, skipped};
 	throw new Error(
 		`every engine failed: ${failures.map((failure) => `${failure.engine} (${failure.reason})`).join('; ')}`,
 	);
@@ -211,19 +214,16 @@ async function searchAll(
 	const contributing = chain.filter(
 		(engine, index) => (answers[index]?.results.length ?? 0) > 0,
 	);
-	// An engine that answered with nothing is a failure too: the caller asked
-	// for results. (Errored engines already have a failure entry.)
-	for (let index = 0; index < chain.length; index++) {
-		const answer = answers[index];
-		if (answer !== undefined && answer.results.length === 0) {
-			failures[index] = {engine: chain[index].name, reason: 'no results'};
-		}
-	}
 	const ordered: EngineFailure[] = [
 		...unknown.map((name) => ({engine: name, reason: 'no such engine'})),
 		...failures.filter((failure): failure is EngineFailure => failure !== undefined),
 	];
 	if (contributing.length === 0) {
+		// An engine that answered with nothing is not a failure: it answered.
+		// Only a chain where every engine errored is an error.
+		if (answers.some((answer) => answer !== undefined)) {
+			return {results: [], engines: [], failures: ordered, skipped};
+		}
 		throw new Error(
 			`every engine failed: ${ordered.map((failure) => `${failure.engine} (${failure.reason})`).join('; ')}`,
 		);

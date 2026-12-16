@@ -50,6 +50,12 @@ duplicates are dropped by normalised URL before the limit is applied. Every
 result names its engine; every engine that did not contribute is listed under
 `failures` with a reason.
 
+**Empty is not broken.** An engine that answers with nothing is not a failure:
+the answer was empty, not the request. When every engine answers empty the tool
+returns `No results.` with `failures` empty. Only engines that errored, timed
+out or were blocked appear under `failures`; the call is an error only when
+every engine failed.
+
 **Cache.** A repeated identical query within the session is answered from an
 in-memory cache (TTL 5 minutes, 100 entries) without touching the network, so
 iterating on a question does not re-spend per-IP quotas (Mwmbl 1000/month,
@@ -68,19 +74,26 @@ relies on the cache.
 | Param | Meaning |
 |---|---|
 | `url` | The page to fetch. |
+| `maxChars` | Cap on the returned text in characters (default 30 000, range 1 000–200 000). |
 
-Returns the page title and readable text. The body is read by content type:
-HTML is stripped to text, plain text / Markdown / JSON / XML are returned as-is,
-and PDFs are text-extracted (via `unpdf`, a pdfjs-based extractor: encrypted
-files with an empty user password work, and subset fonts without a ToUnicode
-CMap come out correct; a scanned PDF with no text layer returns a clear error
-instead of noise). At most `pdfMaxPages` pages (default 20, capped at 20) are
-read. Other binary types are refused
-with the type named. The charset is read from the `Content-Type` header or the
-document's `<meta>` tag, so non-UTF-8 pages (e.g. Windows-1251 Russian, GBK
-Chinese) decode correctly. Responses are capped at 5 MB and 30 000 characters.
-A repeated fetch of the same URL is answered from the session page cache
-(TTL 5 minutes, 100 entries, `details.cached: true` on a hit) instead of
+Returns the page title and its readable text. HTML is parsed and rendered as
+**Markdown**: the main content is picked (an `<article>`, `<main>`, or the
+densest content container) and navigation, headers, footers and sidebars are
+dropped, so the model reads the article instead of the chrome around it. Links
+keep their absolute URL, code keeps its indentation inside a fenced block with
+its language, and lists, tables and quotes keep their shape. Plain text /
+Markdown / JSON / XML are returned as-is, and PDFs are text-extracted (via
+`unpdf`, a pdfjs-based extractor: encrypted files with an empty user password
+work, and subset fonts without a ToUnicode CMap come out correct; a scanned PDF
+with no text layer returns a clear error instead of noise). At most
+`pdfMaxPages` pages (default 20, capped at 20) are read. Other binary types are
+refused with the type named. The charset is read from the `Content-Type` header
+or the document's `<meta>` tag, so non-UTF-8 pages (e.g. Windows-1251 Russian,
+GBK Chinese) decode correctly. Responses are capped at 5 MB, and the returned
+text at `maxChars` (default 30 000): a cut text ends with `[truncated]` and
+`details.truncated` is `true`, so the model can tell a short page from a cut
+one. A repeated fetch of the same URL and cap is answered from the session page
+cache (TTL 5 minutes, 100 entries, `details.cached: true` on a hit) instead of
 re-hitting the network; a stale page is refetched.
 
 Private hosts (loopback, `10/8`, `192.168/16`, link-local, `.local`) are refused.
@@ -91,7 +104,7 @@ original URL and every redirect hop are also checked by name.
 
 ## Built-in engines
 
-20 recipes ship in `recipes/core/`. Nine are enabled by default; the other
+21 recipes ship in `recipes/core/`. Ten are enabled by default; the other
 eleven are present but off until you name them (or clear `disabled`).
 
 | Category | Enabled by default |
@@ -101,11 +114,16 @@ eleven are present but off until you name them (or clear `disabled`).
 | `reference` | openlibrary |
 | `news` | hn |
 | `media` | openverse |
-| `web` | mwmbl |
+| `web` | mwmbl, wiby |
 
 Opt-in (add to `engines`, or remove from `disabled`): europepmc, zenodo, doaj,
 devto, internet archive (`archive`), gitlab, huggingface, nuget, packagist,
 rubygems, dockerhub.
+
+`web` has two engines on purpose: Mwmbl's 1000 requests/month is per IP and
+cannot be raised (its API takes no key), so Wiby answers when that budget is
+spent. Wiby indexes the small, hand-curated "classic web", so its results are
+narrower than Mwmbl's; both run in `all` mode and are merged by rank.
 
 Europe PMC is opt-in because it is slow on multi-word queries: it gets 15 s,
 then one retry with a shorter query at 10 s (see `onTimeout` below). Name it
@@ -117,8 +135,16 @@ lives in [`docs/engines.md`](docs/engines.md).
 
 ## Config
 
-Options live in `~/.config/pi-websearch/config.json` (override the path with
-`PI_WEBSEARCH_CONFIG`):
+Options live in a JSON file (override the path with `PI_WEBSEARCH_CONFIG`):
+
+| Platform | Path |
+|---|---|
+| Windows | `%APPDATA%\pi-websearch\config.json` (falls back to `%LOCALAPPDATA%`, then the home directory) |
+| Linux, macOS | `~/.config/pi-websearch/config.json` |
+
+A `pi-websearch.json` in the folder pi runs in overrides the global file key by
+key, so a project can pin its own engines or limits without touching the global
+config.
 
 ```json
 {
@@ -132,6 +158,7 @@ Options live in `~/.config/pi-websearch/config.json` (override the path with
   "cacheTtlMs": 300000,
   "cacheMax": 100,
   "pdfMaxPages": 20,
+  "maxChars": 30000,
   "quotaFile": "./quota.json",
   "quota": {"mwmbl": {"limit": 1000, "window": "month"}},
   "quotaEnabled": true,
@@ -272,6 +299,19 @@ Search responses report `skipped` — the number of items dropped across all
 engines because a required field was missing. In `web_search` it's returned in
 `details.skipped`, so you can see when results are being silently dropped.
 
+## Diagnostics
+
+```
+/websearch doctor            # config in force, engines, spent quotas, active parks
+/websearch doctor --probe    # also ask every enabled engine one question
+/websearch state clear       # delete the persisted quotas and parks
+```
+
+`doctor` reads the same config the tools read, so it shows what is actually in
+force, including a project `pi-websearch.json`. `--probe` spends one request
+per enabled engine and respects pacing and quotas. `state clear` deletes the
+quota file and drops the session caches; the next search starts from zero.
+
 ## Development
 
 ```bash
@@ -286,6 +326,11 @@ node scripts/probe.mjs --engines devto   # one engine, one request
 npm run typecheck
 ```
 
+The published package ships `src/`, `recipes/`, `README.md`, `CHANGELOG.md` and
+`LICENSE`: pi loads the TypeScript entry point directly, so `dist/` is a build
+artifact and is not published. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+workflow and [SECURITY.md](SECURITY.md) for reporting a vulnerability.
+
 The offline suite (`test/`) runs every engine and fetch path against a local
 fixture server, so it is deterministic and CI-safe. `npm run smoke` is the live
 check and is not part of the per-push CI: a scheduled workflow
@@ -297,6 +342,26 @@ case is listed in `scripts/smoke-known-failures.json` with an expiry date
 (`case`, `until`, `reason`); the entry is ignored once expired, so the case is
 re-checked automatically. `PI_WEBSEARCH_SMOKE_KNOWN_FAILURES` points the list
 elsewhere (used by the offline test of the `--check` path).
+
+## Migrating from pi-webveil
+
+`pi-websearch` registers the same two tool names as `pi-webveil`, so the two
+cannot be installed together: the second registration conflicts. To switch:
+
+1. Remove the old package: `pi uninstall npm:pi-webveil`, or delete
+   `"npm:pi-webveil"` from `packages` in `~/.pi/agent/settings.json`.
+2. Install this one: `pi install npm:pi-websearch`.
+3. Rename the parameter: `web_search` takes `limit`, not `max_results`.
+4. Move the config: `webveil.json` in a folder becomes `pi-websearch.json`;
+   the global file moves to the path in [Config](#config). Keys are not
+   identical — this package has no proxy/egress setting and no `max_results`.
+
+What is better here: `web_fetch` returns Markdown with links and code fences
+and marks a cut page with `[truncated]`; PDFs are text-extracted; non-UTF-8
+pages decode; per-engine quotas and rate-limit parks persist across restarts;
+`/websearch doctor` shows what is in force. What is not: Cloudflare-protected
+sites that answer 403 to a plain HTTP client (npmjs.com, stackoverflow.com,
+reddit.com) are refused here too, and there is no proxy/egress setting.
 
 ## License
 

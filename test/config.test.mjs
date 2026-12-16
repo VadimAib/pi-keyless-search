@@ -33,6 +33,7 @@ test('defaults apply when no config file exists', () => {
 		assert.equal(config.cacheTtlMs, 5 * 60_000);
 		assert.equal(config.cacheMax, 100);
 		assert.equal(config.pdfMaxPages, 20);
+		assert.equal(config.maxChars, 30_000);
 		assert.equal(config.quotaEnabled, true);
 		assert.equal(config.cooldownEnabled, true);
 		assert.equal(config.quotaFile, undefined);
@@ -76,6 +77,51 @@ test('a relative recipes path is resolved against the config file directory', ()
 	withConfigJson(JSON.stringify({recipes: ['./my-recipes']}), (path) => {
 		const config = loadConfig();
 		assert.deepEqual(config.recipes, [join(dirname(path), 'my-recipes')]);
+	});
+});
+
+test('a pi-websearch.json in the project folder overrides the global config key by key', () => {
+	withConfigJson(JSON.stringify({limit: 10, category: 'web', timeoutMs: 20_000}), () => {
+		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
+		writeFileSync(join(project, 'pi-websearch.json'), JSON.stringify({limit: 3, category: 'code'}));
+
+		const config = loadConfig({cwd: project});
+		assert.equal(config.limit, 3, 'the folder wins');
+		assert.equal(config.category, 'code');
+		assert.equal(config.timeoutMs, 20_000, 'keys the folder does not name stay global');
+	});
+});
+
+test('a project recipes directory is resolved against the project folder', () => {
+	withConfigJson(JSON.stringify({recipes: ['./global-recipes']}), (path) => {
+		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
+		writeFileSync(join(project, 'pi-websearch.json'), JSON.stringify({recipes: ['./project-recipes']}));
+
+		const config = loadConfig({cwd: project});
+		assert.deepEqual(config.recipes, [join(project, 'project-recipes')]);
+		assert.notEqual(config.recipes[0], join(dirname(path), 'global-recipes'));
+	});
+});
+
+test('without a cwd the project config is not read', () => {
+	withConfigJson(JSON.stringify({limit: 10}), () => {
+		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
+		writeFileSync(join(project, 'pi-websearch.json'), JSON.stringify({limit: 1}));
+
+		assert.equal(loadConfig().limit, 10);
+	});
+});
+
+test('a corrupt project config is a named error', () => {
+	withConfigJson(JSON.stringify({limit: 10}), () => {
+		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
+		const path = join(project, 'pi-websearch.json');
+		writeFileSync(path, '{nope');
+
+		assert.throws(
+			() => loadConfig({cwd: project}),
+			(error) => error.message.includes('cannot read') && error.message.includes(path),
+		);
 	});
 });
 

@@ -36,6 +36,12 @@ test('the media category has an enabled engine', () => {
 	assert.ok(engines.some((engine) => engine.category === 'media' && !engine.disabled));
 });
 
+test('the web category has two enabled engines, so one quota cannot kill it', () => {
+	const engines = loadEngines({recipes: [], disabled: []});
+	const web = engines.filter((engine) => engine.category === 'web' && !engine.disabled);
+	assert.deepEqual(web.map((engine) => engine.name).sort(), ['mwmbl', 'wiby']);
+});
+
 function recipeDir(recipe) {
 	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-recipes-'));
 	writeFileSync(join(dir, 'bad.json'), JSON.stringify(recipe));

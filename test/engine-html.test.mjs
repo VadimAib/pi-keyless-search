@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {runHtmlEngine} from '../dist/engine-html.js';
 import {HttpError} from '../dist/http.js';
@@ -71,8 +72,7 @@ test('a page where ready never matched is a recipe failure', async () => {
 	});
 });
 
-test('an HTML engine item without a url is skipped and counted', async () => {
-	const html = `
+test('an HTML engine item without a url is skipped and counted', async () => {	const html = `
 		<html><body id="results">
 			<div class="result"><a class="link" href="/a">Item A</a></div>
 			<div class="result"><span class="title">Item B no link</span></div>
@@ -98,5 +98,30 @@ test('an HTML engine item without a url is skipped and counted', async () => {
 		assert.equal(results.length, 1);
 		assert.equal(results[0].title, 'Item A');
 		assert.equal(skipped, 1);
+	});
+});
+
+test('the wiby recipe maps a real results page and reads an empty one', async () => {
+	const recipe = JSON.parse(
+		readFileSync(new URL('../recipes/core/wiby.json', import.meta.url), 'utf8'),
+	);
+	await withServer({}, async (server) => {
+		const results = await runHtmlEngine(
+			{...recipe, url: `${server.base}/wiby-results.html?q={query}`},
+			'linear algebra',
+			{limit: 10},
+		);
+		assert.equal(results.results.length, 10);
+		assert.equal(results.skipped, 0);
+		assert.equal(results.results[0].title, 'Linear Algebra Review');
+		assert.match(results.results[0].url, /^http/);
+		assert.match(results.results[0].snippet, /Course Information/);
+
+		const empty = await runHtmlEngine(
+			{...recipe, url: `${server.base}/wiby-empty.html?q={query}`},
+			'zzqqxxvjnonsenseword',
+			{limit: 10},
+		);
+		assert.deepEqual(empty.results, []);
 	});
 });

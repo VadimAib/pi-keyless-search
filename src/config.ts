@@ -23,6 +23,8 @@ export type Config = {
 	cacheMax: number;
 	/** How many pages of a fetched PDF are read. Default 20, capped at 20. */
 	pdfMaxPages: number;
+	/** Cap on the text `web_fetch` returns, in characters. Default 30 000. */
+	maxChars: number;
 	/** Read and reserve persisted per-engine quotas. Default true. */
 	quotaEnabled: boolean;
 	/** Persist a `Retry-After` park across restarts, even when quotas are off. Default true. */
@@ -44,6 +46,7 @@ export const DEFAULTS: Config = {
 	cacheTtlMs: 5 * 60_000,
 	cacheMax: 100,
 	pdfMaxPages: 20,
+	maxChars: 30_000,
 	quotaEnabled: true,
 	cooldownEnabled: true,
 };
@@ -73,23 +76,44 @@ export function configPath(options: {
 	return join(homedir(), '.config', 'pi-websearch', 'config.json');
 }
 
-export function loadConfig(): Config {
-	const path = configPath();
-	let file: Record<string, unknown> = {};
-	if (existsSync(path)) {
-		try {
-			file = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-		} catch (error) {
-			throw new Error(`pi-websearch: cannot read ${path}: ${(error as Error).message}`);
-		}
+/**
+ * Read one config file. A missing file is an empty object; a broken one is an
+ * error that names the path.
+ */
+function readConfigFile(path: string): Record<string, unknown> {
+	if (!existsSync(path)) return {};
+	try {
+		return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+	} catch (error) {
+		throw new Error(`pi-websearch: cannot read ${path}: ${(error as Error).message}`);
 	}
+}
+
+/** A recipe directory relative to the config file that named it. */
+function resolveRecipes(dirs: string[] | undefined, configDir: string): string[] {
+	return (dirs ?? []).map((dir) => (isAbsolute(dir) ? dir : resolve(configDir, dir)));
+}
+
+/**
+ * Load the config: the global file, then a `pi-websearch.json` in `cwd` on top
+ * of it, key by key. The folder file wins where it names a key, so a project
+ * can pin its own engines or limits without touching the global config. A
+ * relative `recipes` directory is resolved against the file that named it.
+ *
+ * `cwd` is the folder pi runs in; the caller passes it only when the project
+ * is trusted, since a folder config can point recipes at any host.
+ */
+export function loadConfig(options: {cwd?: string} = {}): Config {
+	const globalPath = configPath();
+	const globalFile = readConfigFile(globalPath);
+	const projectPath = options.cwd ? join(options.cwd, 'pi-websearch.json') : undefined;
+	const projectFile = projectPath ? readConfigFile(projectPath) : {};
+	const file = {...globalFile, ...projectFile};
+	const recipes = projectFile.recipes !== undefined
+		? resolveRecipes(projectFile.recipes as string[], dirname(projectPath as string))
+		: resolveRecipes(globalFile.recipes as string[] | undefined, dirname(globalPath));
 	const pick = <T>(key: string, fallback: T): T =>
 		file[key] === undefined ? fallback : (file[key] as T);
-	// A relative recipe directory is relative to the config file, not the cwd,
-	// so the same config points at the same recipes from any launch directory.
-	const recipes = pick<string[]>('recipes', DEFAULTS.recipes).map((dir) =>
-		isAbsolute(dir) ? dir : resolve(dirname(path), dir),
-	);
 	return {
 		category: pick('category', DEFAULTS.category),
 		limit: pick('limit', DEFAULTS.limit),
@@ -101,6 +125,7 @@ export function loadConfig(): Config {
 		cacheTtlMs: pick('cacheTtlMs', DEFAULTS.cacheTtlMs),
 		cacheMax: pick('cacheMax', DEFAULTS.cacheMax),
 		pdfMaxPages: pick('pdfMaxPages', DEFAULTS.pdfMaxPages),
+		maxChars: pick('maxChars', DEFAULTS.maxChars),
 		quotaEnabled: typeof file.quotaEnabled === 'boolean' ? file.quotaEnabled : DEFAULTS.quotaEnabled,
 		cooldownEnabled:
 			typeof file.cooldownEnabled === 'boolean' ? file.cooldownEnabled : DEFAULTS.cooldownEnabled,

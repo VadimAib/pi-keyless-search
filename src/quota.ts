@@ -7,7 +7,7 @@
  * (parallel sessions on the same IP) is safer than one that is high.
  */
 
-import {existsSync, mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 import type {Engine} from './types.js';
@@ -91,6 +91,19 @@ export class QuotaStore {
 			if (left > 0) remaining[name] = left;
 		}
 		return remaining;
+	}
+
+	/** The stored counters and parks, for diagnostics. */
+	snapshot(): {quotas: Record<string, Entry>; cooldowns: Record<string, number>} {
+		const state = this.read();
+		return {quotas: state.quotas, cooldowns: state.cooldowns};
+	}
+
+	/** Delete the state file: quotas and parks start fresh. */
+	clear(): boolean {
+		if (!existsSync(this.path)) return false;
+		rmSync(this.path, {force: true});
+		return true;
 	}
 
 	private read(): State {

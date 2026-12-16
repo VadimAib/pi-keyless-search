@@ -119,7 +119,19 @@ test('skipped items are reported in web_search details', async () => {
 	delete process.env.PI_WEBSEARCH_CONFIG;
 });
 
-test('a corrupt config is a text error, not a thrown exception', async () => {
+test('an empty answer reads as No results, with no failures', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: []})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		const result = await webSearch.execute('1', {query: 'empty query', engines: ['fixture']});
+		assert.equal(result.content[0].text, 'No results.');
+		assert.equal(result.details.count, 0);
+		assert.deepEqual(result.details.failures, []);
+	});
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});
+
+test('a corrupt config is an error result with details.ok false', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-test-'));
 	const path = join(dir, 'config.json');
 	writeFileSync(path, '{nope');
@@ -130,6 +142,31 @@ test('a corrupt config is a text error, not a thrown exception', async () => {
 	const webSearch = tools.find((tool) => tool.name === 'web_search');
 
 	const result = await webSearch.execute('1', {query: 'x'});
+	assert.equal(result.isError, true);
+	assert.equal(result.details.ok, false);
 	assert.match(result.content[0].text, /^web_search: .*cannot read/);
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});
+
+test('an engine failure is an error result, not a successful answer', async () => {
+	await withServer({routes: {'/items.json': {status: 500, body: 'boom'}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		const result = await webSearch.execute('1', {query: 'broken query', engines: ['fixture']});
+		assert.equal(result.isError, true);
+		assert.equal(result.details.ok, false);
+		assert.match(result.content[0].text, /^web_search: every engine failed/);
+	});
+	delete process.env.PI_WEBSEARCH_CONFIG;
+});
+
+test('a successful search is marked ok', async () => {
+	await withServer({routes: {'/items.json': {body: JSON.stringify({items: FIXTURE_ITEMS})}}}, async (server) => {
+		const {webSearch} = await toolAgainst(server.base);
+
+		const result = await webSearch.execute('1', {query: 'ok query', engines: ['fixture']});
+		assert.equal(result.isError, undefined);
+		assert.equal(result.details.ok, true);
+	});
 	delete process.env.PI_WEBSEARCH_CONFIG;
 });

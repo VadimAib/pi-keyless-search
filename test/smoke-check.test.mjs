@@ -4,6 +4,7 @@ import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {loadEngines} from '../dist/recipes.js';
 import {withServer} from './helpers/server.mjs';
 
 /**
@@ -32,17 +33,11 @@ function runCheck(dir) {
 }
 
 function fixture(dir) {
-	// Disable the built-ins by name; external recipe dirs are not configured.
-	writeFileSync(
-		join(dir, 'config.json'),
-		JSON.stringify({
-			disabled: [
-				'crossref', 'europepmc', 'cyberleninka', 'github', 'npm', 'stackexchange',
-				'openlibrary', 'hn', 'mwmbl', 'zenodo', 'openverse', 'doaj', 'devto',
-				'archive', 'gitlab', 'huggingface', 'nuget', 'packagist', 'rubygems', 'dockerhub',
-			],
-		}),
-	);
+	// Disable every built-in engine by name, so no case can reach the network.
+	// The list is read from the catalogue, not hard-coded: a new engine must not
+	// turn this offline test into a live one.
+	const all = loadEngines({recipes: [], disabled: []}).map((engine) => engine.name);
+	writeFileSync(join(dir, 'config.json'), JSON.stringify({disabled: all}));
 }
 
 test('--check exits 1 when an enabled category has no results and no known failure', async () => {

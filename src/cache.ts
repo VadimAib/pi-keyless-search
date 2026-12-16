@@ -78,9 +78,10 @@ export class SearchCache {
 }
 
 /**
- * A session-local cache of fetched pages, keyed by the requested URL. A
- * repeated `web_fetch` of the same URL is answered from memory within the
- * TTL instead of re-hitting the network. Not persisted across sessions.
+ * A session-local cache of fetched pages, keyed by the requested URL and the
+ * text cap. A repeated `web_fetch` of the same URL is answered from memory
+ * within the TTL instead of re-hitting the network. Not persisted across
+ * sessions.
  */
 export class FetchCache {
 	private readonly cache: TtlCache<Page>;
@@ -89,11 +90,17 @@ export class FetchCache {
 		this.cache = new TtlCache(options.ttlMs ?? DEFAULT_TTL_MS, options.max ?? DEFAULT_MAX);
 	}
 
-	get(url: string): Page | undefined {
-		return this.cache.get(url);
+	/** The text cap is part of the key: a page cut at 5 000 chars is not the
+	 * answer to a request for 50 000. */
+	static key(url: string, maxChars: number): string {
+		return `${maxChars}:${url}`;
 	}
 
-	set(url: string, page: Page): void {
-		this.cache.set(url, page);
+	get(key: string): Page | undefined {
+		return this.cache.get(key);
+	}
+
+	set(key: string, page: Page): void {
+		this.cache.set(key, page);
 	}
 }

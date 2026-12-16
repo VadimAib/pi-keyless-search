@@ -248,6 +248,109 @@ test('an octet-stream body without NUL bytes is read as text', async () => {
 	);
 });
 
+test('an HTML page comes back as markdown with its main content', async () => {
+	await withServer({}, async (server) => {
+		const page = await fetchPage(`${server.base}/docs-page.html`, {allowPrivate: true});
+
+		assert.equal(page.title, 'Array.prototype.map() - Docs');
+		// The article, not the chrome around it.
+		assert.match(page.text, /^# Array\.prototype\.map\(\)$/m);
+		assert.doesNotMatch(page.text, /Docs home|Guide|Copyright|String\)/);
+		assert.doesNotMatch(page.text, /window\.analytics/);
+		// Links keep their absolute URL.
+		assert.match(page.text, /\[Array\]\(http:\/\/127\.0\.0\.1:\d+\/js\/reference\/array\)/);
+		assert.match(page.text, /\[full reference\]\(https:\/\/developer\.mozilla\.org\//);
+		// Code keeps its fence, its language and its indentation.
+		assert.match(page.text, /```js\nconst doubled = \[1, 2, 3\]\.map\(\(value\) => \{\n\tif \(value > 1\) \{/);
+		// Lists, tables and quotes keep their shape.
+		assert.match(page.text, /^- \*\*callbackFn\*\* — a function/m);
+		assert.match(page.text, /^\| Method \| Returns \|$/m);
+		assert.match(page.text, /^> Mapping does not change the original array\.$/m);
+	});
+});
+
+test('a header inside the article keeps its title, the page chrome does not', async () => {
+	const html = [
+		'<html><head><title>Post</title></head><body>',
+		'<header class="site"><a href="/">Site home</a></header>',
+		'<article><header><h1>Post title</h1><p class="byline">By me</p></header><p>Body text.</p></article>',
+		'<footer class="site"><p>Footer line</p></footer>',
+		'</body></html>',
+	].join('');
+	await withServer({routes: {'/post.html': {body: html}}}, async (server) => {
+		const page = await fetchPage(`${server.base}/post.html`, {allowPrivate: true});
+		assert.match(page.text, /^# Post title$/m);
+		assert.match(page.text, /By me/);
+		assert.doesNotMatch(page.text, /Site home|Footer line/);
+	});
+});
+
+test('a long list of short links is dropped as navigation', async () => {
+	const languages = Array.from(
+		{length: 30},
+		(_, index) => `<li><a href="https://example.org/${index}">Lang ${index}</a></li>`,
+	).join('');
+	const html = `<html><head><title>T</title></head><body><main><h1>Title</h1><ul>${languages}</ul><p>Real content.</p></main></body></html>`;
+	await withServer({routes: {'/langs.html': {body: html}}}, async (server) => {
+		const page = await fetchPage(`${server.base}/langs.html`, {allowPrivate: true});
+		assert.doesNotMatch(page.text, /Lang 0/);
+		assert.match(page.text, /Real content\./);
+	});
+});
+
+test('a short list of links is kept', async () => {
+	const html = '<html><head><title>T</title></head><body><main><h1>Title</h1><ul><li><a href="/a">One</a></li><li><a href="/b">Two</a></li></ul></main></body></html>';
+	await withServer({routes: {'/short-list.html': {body: html}}}, async (server) => {
+		const page = await fetchPage(`${server.base}/short-list.html`, {allowPrivate: true});
+		assert.match(page.text, /- \[One\]/);
+	});
+});
+
+test('a page without a main element falls back to the body', async () => {
+	const html = '<html><head><title>Bare</title></head><body><p>Just a paragraph.</p></body></html>';
+	await withServer({routes: {'/bare.html': {body: html}}}, async (server) => {
+		const page = await fetchPage(`${server.base}/bare.html`, {allowPrivate: true});
+		assert.equal(page.title, 'Bare');
+		assert.equal(page.text, 'Just a paragraph.');
+	});
+});
+
+test('a page with no title takes the first heading', async () => {
+	const html = '<html><body><main><h1>Heading as title</h1><p>Body.</p></main></body></html>';
+	await withServer({routes: {'/no-title.html': {body: html}}}, async (server) => {
+		const page = await fetchPage(`${server.base}/no-title.html`, {allowPrivate: true});
+		assert.equal(page.title, 'Heading as title');
+	});
+});
+
+test('maxChars caps the text and marks it truncated', async () => {
+	const html = `<html><head><title>T</title></head><body><p>${'word '.repeat(5000)}</p></body></html>`;
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		const url = `${server.base}/page.html`;
+		const page = await fetchPage(url, {allowPrivate: true, maxChars: 1000});
+		assert.equal(page.truncated, true);
+		assert.ok(page.text.endsWith('[truncated]'), 'the text says it was cut');
+		assert.ok(page.text.length <= 1000 + '\n\n[truncated]'.length);
+
+		const full = await fetchPage(url, {allowPrivate: true, maxChars: 200_000});
+		assert.equal(full.truncated, false);
+		assert.doesNotMatch(full.text, /\[truncated\]/);
+	});
+});
+
+test('a page cached at one cap is not reused for another cap', async () => {
+	const html = `<html><head><title>T</title></head><body><p>${'word '.repeat(5000)}</p></body></html>`;
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		const cache = new FetchCache();
+		const url = `${server.base}/page.html`;
+		const small = await fetchPage(url, {allowPrivate: true, maxChars: 1000, cache});
+		const large = await fetchPage(url, {allowPrivate: true, maxChars: 200_000, cache});
+		assert.equal(small.truncated, true);
+		assert.equal(large.truncated, false);
+		assert.equal(server.requests.length, 2, 'the second cap is a different cache entry');
+	});
+});
+
 test('a repeated fetch of the same URL is answered from the page cache', async () => {
 	const html = '<html><head><title>T</title></head><body>Cached body</body></html>';
 	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {

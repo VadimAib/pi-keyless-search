@@ -2,7 +2,8 @@ import {FetchCache, SearchCache} from './cache.js';
 import {search} from './chain.js';
 import {loadConfig} from './config.js';
 import type {Config} from './config.js';
-import {fetchPage} from './fetch.js';
+import {clearState, doctor} from './doctor.js';
+import {fetchPage, clampMaxChars} from './fetch.js';
 import {QuotaStore, quotaGate, quotaPath} from './quota.js';
 import {loadEngines} from './recipes.js';
 import type {SearchResponse} from './types.js';
@@ -12,6 +13,13 @@ import type {SearchResponse} from './types.js';
  * package has no dependency on the host: pi passes the API to the default
  * export, and tool parameters are plain JSON Schema.
  */
+type ToolContext = {
+	/** The folder pi runs in; a `pi-websearch.json` there overrides the global config. */
+	cwd?: string;
+	/** Present on the real context; a folder config is ignored in an untrusted project. */
+	isProjectTrusted?: () => boolean;
+};
+
 type ToolDefinition = {
 	name: string;
 	label?: string;
@@ -23,11 +31,31 @@ type ToolDefinition = {
 		toolCallId: string,
 		params: Record<string, unknown>,
 		signal?: AbortSignal,
-	) => Promise<{content: {type: 'text'; text: string}[]; details?: Record<string, unknown>}>;
+		onUpdate?: unknown,
+		ctx?: ToolContext,
+	) => Promise<{
+		content: {type: 'text'; text: string}[];
+		details?: Record<string, unknown>;
+		isError?: boolean;
+	}>;
 };
 
 type ExtensionAPI = {
 	registerTool(definition: ToolDefinition): void;
+	/** Optional: a test harness may register tools only. */
+	registerCommand?(
+		name: string,
+		options: {
+			description?: string;
+			handler: (args: string, ctx: CommandContext) => Promise<void> | void;
+		},
+	): void;
+};
+
+type CommandContext = {
+	cwd?: string;
+	isProjectTrusted?: () => boolean;
+	ui: {notify(message: string, level?: 'info' | 'warning' | 'error'): void};
 };
 
 const SEARCH_PARAMETERS = {
@@ -58,12 +86,44 @@ const FETCH_PARAMETERS = {
 	type: 'object',
 	properties: {
 		url: {type: 'string', description: 'The page to fetch'},
+		maxChars: {
+			type: 'number',
+			description:
+				'Cap on the returned text, in characters (default 30 000, range 1 000–200 000); a cut text ends with [truncated]',
+		},
 	},
 	required: ['url'],
 } as const;
 
 function text(value: string, details?: Record<string, unknown>) {
-	return {content: [{type: 'text' as const, text: value}], ...(details ? {details} : {})};
+	return {
+		content: [{type: 'text' as const, text: value}],
+		details: {ok: true, ...details},
+	};
+}
+
+/**
+ * A failed call is an error result, not a successful answer that happens to
+ * start with the tool name: pi shows it as an error, and `details.ok: false`
+ * lets a programmatic caller tell the two apart. `isError` is used instead of
+ * a thrown error so the details survive.
+ */
+function failure(tool: string, message: string) {
+	return {
+		content: [{type: 'text' as const, text: `${tool}: ${message}`}],
+		details: {ok: false},
+		isError: true,
+	};
+}
+
+/**
+ * The folder config applies only in a trusted project: a recipe can point at
+ * any host, so an untrusted checkout must not be able to redirect a query.
+ */
+function projectCwd(ctx: ToolContext | undefined): string | undefined {
+	if (!ctx?.cwd) return undefined;
+	if (ctx.isProjectTrusted?.() === false) return undefined;
+	return ctx.cwd;
 }
 
 /**
@@ -112,14 +172,23 @@ function renderPage(page: import('./fetch.js').Page): string {
 	return `# ${page.title}\n\n${page.url}\n\n${page.text}`;
 }
 
+/** Drop the session caches and the shared quota store, so the next call starts
+ * from the files on disk. */
+function resetSession(): void {
+	sharedCache = undefined;
+	sharedFetchCache = undefined;
+	sharedQuota = undefined;
+}
+
 function renderSearch(response: SearchResponse): string {
+	const failed = response.failures.length
+		? `\n\n(failed: ${response.failures.map((entry) => `${entry.engine}: ${entry.reason}`).join('; ')})`
+		: '';
+	if (response.results.length === 0) return `No results.${failed}`;
 	const lines = response.results.map(
 		(result, index) =>
 			`${index + 1}. ${result.title} [${result.engine}]\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
 	);
-	const failed = response.failures.length
-		? `\n\n(failed: ${response.failures.map((failure) => `${failure.engine}: ${failure.reason}`).join('; ')})`
-		: '';
 	return `${lines.join('\n\n')}${failed}`;
 }
 
@@ -136,11 +205,11 @@ export default function (pi: ExtensionAPI) {
 			'Cite the URLs that web_search returned in the answer, so the user can check the claims.',
 		],
 		parameters: SEARCH_PARAMETERS,
-		async execute(_toolCallId, params, signal) {
+		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const query = String(params.query ?? '').trim();
-			if (!query) return text('web_search: the query is empty');
+			if (!query) return failure('web_search', 'the query is empty');
 			try {
-				const config = loadConfig();
+				const config = loadConfig({cwd: projectCwd(ctx)});
 				const category = typeof params.category === 'string' ? params.category : config.category;
 				const engines = Array.isArray(params.engines)
 					? params.engines.map(String)
@@ -179,7 +248,7 @@ export default function (pi: ExtensionAPI) {
 					{engines: response.engines, count: response.results.length, failures: response.failures, skipped: response.skipped},
 				);
 			} catch (error) {
-				return text(`web_search: ${(error as Error).message}`);
+				return failure('web_search', (error as Error).message);
 			}
 		},
 	});
@@ -188,7 +257,7 @@ export default function (pi: ExtensionAPI) {
 		name: 'web_fetch',
 		label: 'Web Fetch',
 		description:
-			'Fetch a web page and return its readable text: HTML is stripped to text, plain text and JSON are returned as-is, PDFs are text-extracted. Refuses private hosts (localhost, 10/8, 192.168/16, ...) at connect time.',
+			'Fetch a web page and return its readable text: HTML is rendered as Markdown with the main content picked and the page chrome dropped, plain text and JSON are returned as-is, PDFs are text-extracted. Refuses private hosts (localhost, 10/8, 192.168/16, ...) at connect time.',
 		promptSnippet: 'Fetch a web page and return its readable text',
 		promptGuidelines: [
 			'Use web_fetch when a web_search result’s snippet is not enough to answer the question.',
@@ -196,13 +265,16 @@ export default function (pi: ExtensionAPI) {
 			'web_fetch reads HTML, plain text, JSON and PDF; a scanned PDF has no text layer and will say so.',
 		],
 		parameters: FETCH_PARAMETERS,
-		async execute(_toolCallId, params, signal) {
+		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const url = String(params.url ?? '').trim();
-			if (!url) return text('web_fetch: the url is empty');
+			if (!url) return failure('web_fetch', 'the url is empty');
 			try {
-				const config = loadConfig();
+				const config = loadConfig({cwd: projectCwd(ctx)});
+				const maxChars = clampMaxChars(
+					typeof params.maxChars === 'number' ? params.maxChars : config.maxChars,
+				);
 				const cache = fetchCacheFor(config);
-				const hit = cache.get(url);
+				const hit = cache.get(FetchCache.key(url, maxChars));
 				if (hit) {
 					return text(renderPage(hit), {
 						cached: true,
@@ -217,6 +289,7 @@ export default function (pi: ExtensionAPI) {
 					timeoutMs: config.timeoutMs,
 					signal,
 					pdfMaxPages: config.pdfMaxPages,
+					maxChars,
 					cache,
 				});
 				return text(renderPage(page), {
@@ -227,7 +300,38 @@ export default function (pi: ExtensionAPI) {
 					truncated: page.truncated,
 				});
 			} catch (error) {
-				return text(`web_fetch: ${(error as Error).message}`);
+				return failure('web_fetch', (error as Error).message);
+			}
+		},
+	});
+
+	pi.registerCommand?.('websearch', {
+		description:
+			'Diagnose pi-websearch: /websearch doctor [--probe] [--query "..."]; clear the persisted quotas and parks: /websearch state clear',
+		async handler(args, ctx) {
+			const words = args.trim().split(/\s+/).filter(Boolean);
+			const [sub, ...rest] = words;
+			const cwd = projectCwd(ctx);
+			try {
+				if (sub === 'doctor') {
+					const queryIndex = rest.indexOf('--query');
+					const lines = await doctor({
+						cwd,
+						probe: rest.includes('--probe'),
+						query: queryIndex === -1 ? undefined : rest[queryIndex + 1],
+					});
+					ctx.ui.notify(lines.join('\n'), 'info');
+					return;
+				}
+				if (sub === 'state' && rest[0] === 'clear') {
+					const line = clearState(loadConfig({cwd}));
+					resetSession();
+					ctx.ui.notify(line, 'info');
+					return;
+				}
+				ctx.ui.notify('usage: /websearch doctor [--probe] | /websearch state clear', 'warning');
+			} catch (error) {
+				ctx.ui.notify(`websearch: ${(error as Error).message}`, 'error');
 			}
 		},
 	});

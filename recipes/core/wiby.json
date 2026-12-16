@@ -1,0 +1,16 @@
+{
+	"name": "wiby",
+	"category": "web",
+	"kind": "html",
+	"url": "https://wiby.me/?q={query}",
+	"item": "blockquote:has(a.tlink)",
+	"ready": "blockquote:has(a.tlink)",
+	"empty": "blockquote p.pin",
+	"fields": {
+		"title": {"selector": "a.tlink"},
+		"url": {"selector": "a.tlink", "attr": "href", "required": true},
+		"snippet": {"selector": "p:not(.url)"}
+	},
+	"minIntervalMs": 1000,
+	"order": 110
+}

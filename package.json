@@ -12,6 +12,11 @@
     "keyless"
   ],
   "license": "MIT",
+  "author": "VadimAib (https://github.com/VadimAib)",
+  "homepage": "https://github.com/VadimAib/pi-websearch#readme",
+  "bugs": {
+    "url": "https://github.com/VadimAib/pi-websearch/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/VadimAib/pi-websearch"
@@ -20,6 +25,7 @@
     "src",
     "recipes",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "pi": {

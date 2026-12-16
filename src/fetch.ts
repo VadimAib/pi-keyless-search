@@ -1,6 +1,7 @@
 import {isIP} from 'node:net';
 import {httpGet, isPrivateAddress} from './http.js';
-import type {FetchCache} from './cache.js';
+import {FetchCache} from './cache.js';
+import {htmlToMarkdown} from './markdown.js';
 import {pdfToText} from './pdf.js';
 
 export type Page = {
@@ -14,7 +15,16 @@ export type Page = {
 };
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const MAX_CHARS = 30_000;
+/** Default cap on the returned text, in characters. */
+const DEFAULT_MAX_CHARS = 30_000;
+const MIN_CHARS = 1_000;
+const MAX_CHARS_LIMIT = 200_000;
+
+/** Clamp a requested text cap into a range that is useful and bounded. */
+export function clampMaxChars(value: number | undefined): number {
+	if (value === undefined || !Number.isFinite(value)) return DEFAULT_MAX_CHARS;
+	return Math.min(MAX_CHARS_LIMIT, Math.max(MIN_CHARS, Math.trunc(value)));
+}
 
 /** Hosts that must never be fetched: loopback, private ranges, link-local, `.local`. */
 const PRIVATE_NAME = /^(localhost|.*\.(local|internal|localhost))$/i;
@@ -34,36 +44,6 @@ export function assertPublicUrl(raw: string): URL {
 		throw new Error(`refusing to fetch a private host: ${url.hostname}`);
 	}
 	return url;
-}
-
-function decodeEntities(text: string): string {
-	return text
-		.replaceAll('&nbsp;', ' ')
-		.replaceAll('&amp;', '&')
-		.replaceAll('&lt;', '<')
-		.replaceAll('&gt;', '>')
-		.replaceAll('&quot;', '"')
-		.replaceAll('&#39;', "'");
-}
-
-/** Strip tags and scripts, keep readable text. */
-export function htmlToText(html: string): {title: string; text: string} {
-	const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').trim();
-	const body = html
-		.replace(/<script[\s\S]*?<\/script>/gi, ' ')
-		.replace(/<style[\s\S]*?<\/style>/gi, ' ')
-		.replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
-		.replace(/<!--[\s\S]*?-->/g, ' ')
-		.replace(/<\/(p|div|li|h[1-6]|tr|section|article|br)>/gi, '\n')
-		.replace(/<br\s*\/?>/gi, '\n')
-		.replace(/<[^>]+>/g, ' ');
-	return {
-		title: decodeEntities(title).replace(/\s+/g, ' '),
-		text: decodeEntities(body)
-			.replace(/[ \t]+/g, ' ')
-			.replace(/\n\s*\n+/g, '\n\n')
-			.trim(),
-	};
 }
 
 /**
@@ -196,12 +176,22 @@ function titleFromUrl(url: URL): string {
 /** Fetch a page and return its readable text, with a size cap and an SSRF guard.
  * `allowPrivate` skips the private-host guard; it is a test seam and is never
  * exposed to the model. `pdfMaxPages` caps how many PDF pages are read.
- * `cache`, when given, answers a repeated URL from memory and stores the page. */
+ * `maxChars` caps the returned text; the text ends with `[truncated]` when the
+ * cap was hit. `cache`, when given, answers a repeated URL from memory and
+ * stores the page. */
 export async function fetchPage(
 	raw: string,
-	options: {timeoutMs?: number; signal?: AbortSignal; allowPrivate?: boolean; pdfMaxPages?: number; cache?: FetchCache} = {},
+	options: {
+		timeoutMs?: number;
+		signal?: AbortSignal;
+		allowPrivate?: boolean;
+		pdfMaxPages?: number;
+		maxChars?: number;
+		cache?: FetchCache;
+	} = {},
 ): Promise<Page> {
-	const cached = options.cache?.get(raw);
+	const maxChars = clampMaxChars(options.maxChars);
+	const cached = options.cache?.get(FetchCache.key(raw, maxChars));
 	if (cached) return cached;
 	const url = options.allowPrivate ? new URL(raw) : assertPublicUrl(raw);
 	const result = await httpGet(url.href, {
@@ -233,7 +223,7 @@ export async function fetchPage(
 	let title: string;
 	let text: string;
 	if (kind === 'html') {
-		const parsed = htmlToText(decodeHtml(result.bytes, result.contentType));
+		const parsed = await htmlToMarkdown(decodeHtml(result.bytes, result.contentType), result.url);
 		title = parsed.title;
 		text = parsed.text;
 	} else if (kind === 'pdf') {
@@ -247,15 +237,15 @@ export async function fetchPage(
 		text = decodeText(result.bytes, result.contentType).trim();
 	}
 
-	const truncated = text.length > MAX_CHARS;
+	const truncated = text.length > maxChars;
 	const page: Page = {
 		url: result.url,
 		title: title || result.url,
-		text: truncated ? `${text.slice(0, MAX_CHARS)}\n\n[truncated]` : text,
+		text: truncated ? `${text.slice(0, maxChars)}\n\n[truncated]` : text,
 		truncated,
 		contentType: result.contentType,
 		kind,
 	};
-	options.cache?.set(raw, page);
+	options.cache?.set(FetchCache.key(raw, maxChars), page);
 	return page;
 }
