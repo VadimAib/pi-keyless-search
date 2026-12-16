@@ -13,13 +13,13 @@
   ],
   "license": "MIT",
   "author": "VadimAib (https://github.com/VadimAib)",
-  "homepage": "https://github.com/VadimAib/pi-websearch#readme",
+  "homepage": "https://github.com/VadimAib/pi-keyless-search#readme",
   "bugs": {
-    "url": "https://github.com/VadimAib/pi-websearch/issues"
+    "url": "https://github.com/VadimAib/pi-keyless-search/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/VadimAib/pi-websearch.git"
+    "url": "git+https://github.com/VadimAib/pi-keyless-search.git"
   },
   "files": [
     "src",

@@ -3,7 +3,7 @@
 ## Reporting
 
 Report a vulnerability privately through GitHub's
-[security advisories](https://github.com/VadimAib/pi-websearch/security/advisories/new)
+[security advisories](https://github.com/VadimAib/pi-keyless-search/security/advisories/new)
 rather than a public issue. Include the tool call, the URL or recipe involved,
 and what an attacker gains. Expect an answer within a week.
 
