@@ -37,7 +37,7 @@ not have.
 | Internet Archive | `q=… AND date:[…]` ✓ (179 656 → 6 055) | `page` ✓ | ✗ | ✗ |
 | CyberLeninka | ✗ | `from` in the POST body ✓ | ✗ | ✗ |
 | Europe PMC | `FIRST_PDATE:[…]` in `query` ✓ — verified 2026-12-16: narrows the set, but slow (4–12 s, intermittent timeouts) | `cursorMark` (opaque, not wired) | `sort=P_PDATE_D desc` ✓ | ✗ |
-| Mwmbl / Wiby | ✗ | ✗ | ✗ | ✗ |
+| DuckDuckGo / Mwmbl / Wiby | ✗ | ✗ | ✗ | ✗ |
 
 Two shapes, both declarative: a URL parameter (`{"param": "filter", "value":
 "from-pub-date:{value}"}`) or a suffix on the search text (`{"query": "
@@ -83,7 +83,9 @@ Verified 2026-12-16: `search_by_date` answers 200 with `created_at` descending
 | HN (Algolia) | news | — | `hits` |
 | dev.to | news | — | array at root; searches by `tag`, not full text. The runner reduces a query to 1–3 tags (`queryStyle: "tags"`): `linear b` → `tag=linear&tag=b` (AND). enabled by default (devto.json no longer has "disabled": true) |
 | Openverse | media | — | `results`; enabled by default since 2026-12-15 (the only `media` engine) |
-| Wiby | web | — | HTML (`blockquote:has(a.tlink)`); enabled by default since 2026-12-16 as the second `web` engine, so an exhausted Mwmbl quota no longer kills web search. Probed 2026-12-16: `WORKS`, 10 results, ~1 s; an empty query answers "That's everything I could find" (matched by the `empty` selector) |
+| DuckDuckGo | web | — | HTML (`html.duckduckgo.com/html/?q={query}`, `.result` items); the primary general `web` engine. Returns results for programming and documentation queries (`typescript` → typescriptlang.org, Wikipedia, W3Schools). Result links are `duckduckgo.com/l/?uddg=…` redirects that a browser follows; a plain HTTP client may get `400` on them, so treat the URL as a pointer and rely on the inline title/snippet. Probed: `WORKS`, ~10 results, ~1–2 s |
+| Wiby | web | — | HTML (`blockquote:has(a.tlink)`); the narrow "classic web" fallback when DuckDuckGo or Mwmbl have nothing. Enabled by default since 2026-12-16. Probed 2026-12-16: `WORKS`, 10 results, ~1 s; an empty query answers "That's everything I could find" (matched by the `empty` selector) |
+| Mwmbl | web | — | JSON (`api.mwmbl.org/api/v2/search/`); general web index but a 1000-requests/month per-IP quota with no key, so it can be spent. Kept as a fallback alongside DuckDuckGo and Wiby. |
 
 ## Does not work: do not retry without a new reason
 
@@ -187,4 +189,4 @@ JSON with the readme), `api.stackexchange.com/2.3/questions/11227809?filter=with
   and the same body with and without it), `limit=` is ignored too, and there is
   no OpenAPI document (`/openapi.json` and `/docs` are 404). The 1000/month
   budget is per IP and cannot be raised from the client, so the answer to a
-  spent quota is a second engine (Wiby), not a key.
+  spent quota is DuckDuckGo (primary) and Wiby (classic-web fallback), not a key.

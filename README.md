@@ -171,24 +171,24 @@ ten are present but off until you name them (or clear `disabled`).
 | `reference` | openlibrary |
 | `news` | hn, devto |
 | `media` | openverse |
-| `web` | mwmbl, wiby |
+| `web` | duckduckgo, mwmbl, wiby |
 
 Opt-in (add to `engines`, or remove from `disabled`): europepmc, zenodo, doaj,
 internet archive (`archive`), gitlab, huggingface, nuget, packagist,
 rubygems, dockerhub.
 
-`web` has two engines on purpose: Mwmbl's 1000 requests/month is per IP and
-cannot be raised (its API takes no key), so Wiby answers when that budget is
-spent. Wiby indexes the small, hand-curated "classic web", so its results are
-narrower than Mwmbl's; both run in `all` mode and are merged by rank.
+`web` has three engines: DuckDuckGo is the primary general web engine and
+returns results for programming and documentation queries (for example
+`typescript` → typescriptlang.org, Wikipedia, W3Schools); Mwmbl is a general
+index with a 1000 requests/month per-IP quota that cannot be raised (its API
+takes no key); Wiby is the small, hand-curated "classic web" fallback when the
+other two have nothing. All three run in `all` mode and are merged by rank, so
+a spent Mwmbl quota no longer kills `web` search — DuckDuckGo and Wiby still
+answer.
 
-If the first `web` search returns nothing, it is usually because Mwmbl's
-per-IP quota is exhausted and Wiby has nothing for that query either. There is
-no general web engine in the package (Google, Bing, DDG are not keyless;
-Cloudflare blocks the useful domains; proxy/Tor is not supported — see
-`docs/engines.md`). In that case switch to another category: `code` for
-development topics, `news` for articles and process discussions, or use
-`web_fetch` on a known documentation URL directly.
+DuckDuckGo result links go through a `duckduckgo.com/l/?uddg=…` redirect that
+a browser follows; a plain HTTP client (including `web_fetch`) may get `400` on
+them, so rely on the inline title and snippet, or open the link in a browser.
 
 ### Documentation and process articles
 

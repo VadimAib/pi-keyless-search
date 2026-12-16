@@ -19,6 +19,9 @@ All notable changes to this package. The format follows
   site's API or a mirror, instead of a bare `HTTP 403 from <url>`.
 - `devto` is enabled by default: removed `"disabled": true` from
   `recipes/core/devto.json`. The `news` category now runs `hn` + `devto`.
+- `duckduckgo` added to the `web` category (enabled by default): a general
+  keyless HTML engine, so `web` returns results for programming and
+  documentation queries even when Mwmbl's per-IP quota is spent.
 
 ### Changed
 

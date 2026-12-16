@@ -36,10 +36,10 @@ test('the media category has an enabled engine', () => {
 	assert.ok(engines.some((engine) => engine.category === 'media' && !engine.disabled));
 });
 
-test('the web category has two enabled engines, so one quota cannot kill it', () => {
+test('the web category has three enabled engines, so one spent quota cannot kill it', () => {
 	const engines = loadEngines({recipes: [], disabled: []});
 	const web = engines.filter((engine) => engine.category === 'web' && !engine.disabled);
-	assert.deepEqual(web.map((engine) => engine.name).sort(), ['mwmbl', 'wiby']);
+	assert.deepEqual(web.map((engine) => engine.name).sort(), ['duckduckgo', 'mwmbl', 'wiby']);
 });
 
 function recipeDir(recipe) {
