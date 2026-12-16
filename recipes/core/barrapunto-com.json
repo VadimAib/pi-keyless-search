@@ -1,0 +1,17 @@
+{
+	"name": "barrapunto-com",
+	"category": "web",
+	"kind": "html",
+	"url": "https://barrapunto.com/search.pl?q={query}",
+	"item": ".story",
+	"ready": ".story",
+	"fields": {
+		"title": {"selector": ".story h3 a"},
+		"url": {"selector": ".story h3 a", "attr": "href", "required": true},
+		"snippet": {"selector": ".story p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["es"],
+	"disabled": true
+}

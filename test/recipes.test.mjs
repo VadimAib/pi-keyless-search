@@ -36,10 +36,56 @@ test('the media category has an enabled engine', () => {
 	assert.ok(engines.some((engine) => engine.category === 'media' && !engine.disabled));
 });
 
-test('the web category has three enabled engines, so one spent quota cannot kill it', () => {
+test('the web category has several enabled engines, so one spent quota cannot kill it', () => {
 	const engines = loadEngines({recipes: [], disabled: []});
 	const web = engines.filter((engine) => engine.category === 'web' && !engine.disabled);
-	assert.deepEqual(web.map((engine) => engine.name).sort(), ['duckduckgo', 'mwmbl', 'wiby']);
+	assert.deepEqual(
+		web.map((engine) => engine.name).sort(),
+		['duckduckgo', 'duckduckgo-de', 'duckduckgo-es', 'duckduckgo-fr', 'duckduckgo-ru', 'mwmbl', 'pro-linux-de', 'qiita-com', 't3n-de', 'wiby'],
+	);
+});
+
+test('every new language recipe declares its languages', () => {
+	const engines = loadEngines({recipes: [], disabled: []});
+	const expected = {
+		'wikipedia-ru': ['ru'],
+		'wikipedia-ja': ['ja'],
+		'wikipedia-zh': ['zh'],
+		'wikipedia-de': ['de'],
+		'wikipedia-fr': ['fr'],
+		'wikipedia-es': ['es'],
+		'duckduckgo-ru': ['ru'],
+		'duckduckgo-de': ['de'],
+		'duckduckgo-fr': ['fr'],
+		'duckduckgo-es': ['es'],
+		'baidu-baike': ['zh'],
+		hudong: ['zh'],
+		cnblogs: ['zh'],
+		oschina: ['zh'],
+		'infoq-cn': ['zh'],
+		coolshell: ['zh'],
+		ruanyifeng: ['zh'],
+		'51cto': ['zh'],
+		v2ex: ['zh'],
+		segmentfault: ['zh'],
+		'qiita-com': ['ja'],
+		'zenn-dev': ['ja'],
+		'heise-de': ['de'],
+		'golem-de': ['de'],
+		'developpez-com': ['fr'],
+		'01net-com': ['fr'],
+		'barrapunto-com': ['es'],
+		'meneame-net': ['es'],
+		'4pda-ru': ['ru'],
+		'habr-com': ['ru'],
+		't3n-de': ['de'],
+		'pro-linux-de': ['de'],
+	};
+	for (const [name, langs] of Object.entries(expected)) {
+		const engine = engines.find((engine) => engine.name === name);
+		assert.ok(engine, `${name} recipe loads`);
+		assert.deepEqual(engine.languages, langs, `${name}: languages`);
+	}
 });
 
 test('the hatena recipe loads as opt-in Japanese web engine', () => {

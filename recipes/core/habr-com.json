@@ -1,0 +1,17 @@
+{
+	"name": "habr-com",
+	"category": "web",
+	"kind": "html",
+	"url": "https://habr.com/ru/search/?q={query}&target_type=posts&order=relevance",
+	"item": ".tm-article-snippet",
+	"ready": ".tm-article-snippet",
+	"fields": {
+		"title": {"selector": ".tm-article-snippet__title-link"},
+		"url": {"selector": ".tm-article-snippet__title-link", "attr": "href", "required": true},
+		"snippet": {"selector": ".article-formatted-body"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["ru"],
+	"disabled": true
+}

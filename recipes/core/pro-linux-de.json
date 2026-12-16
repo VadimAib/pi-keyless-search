@@ -1,0 +1,17 @@
+{
+	"name": "pro-linux-de",
+	"category": "web",
+	"kind": "html",
+	"url": "https://www.pro-linux.de/suche/?q={query}",
+	"item": "li",
+	"ready": "li",
+	"fields": {
+		"title": {"selector": "a"},
+		"url": {"selector": "a", "attr": "href", "required": true},
+		"snippet": {"selector": "p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["de"],
+	"disabled": false
+}

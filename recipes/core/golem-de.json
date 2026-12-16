@@ -1,0 +1,17 @@
+{
+	"name": "golem-de",
+	"category": "web",
+	"kind": "html",
+	"url": "https://www.golem.de/search/?q={query}",
+	"item": ".news",
+	"ready": ".news",
+	"fields": {
+		"title": {"selector": ".news h3 a"},
+		"url": {"selector": ".news h3 a", "attr": "href", "required": true},
+		"snippet": {"selector": ".news p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["de"],
+	"disabled": true
+}

@@ -1,0 +1,17 @@
+{
+	"name": "segmentfault",
+	"category": "web",
+	"kind": "html",
+	"url": "https://segmentfault.com/search?q={query}",
+	"item": ".search-result",
+	"ready": ".search-result",
+	"fields": {
+		"title": {"selector": "h4 a, h3 a, h2 a"},
+		"url": {"selector": "h4 a, h3 a, h2 a", "attr": "href", "required": true},
+		"snippet": {"selector": ".summary, .excerpt, p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["zh"],
+	"disabled": true
+}

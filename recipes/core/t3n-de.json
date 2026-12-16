@@ -1,0 +1,17 @@
+{
+	"name": "t3n-de",
+	"category": "web",
+	"kind": "html",
+	"url": "https://t3n.de/suche/?q={query}",
+	"item": "a[href*='/news/']",
+	"ready": "a[href*='/news/']",
+	"fields": {
+		"title": {},
+		"url": {"attr": "href", "required": true},
+		"snippet": {"selector": "p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["de"],
+	"disabled": false
+}

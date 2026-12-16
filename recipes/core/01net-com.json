@@ -1,0 +1,17 @@
+{
+	"name": "01net-com",
+	"category": "web",
+	"kind": "html",
+	"url": "https://www.01net.com/recherche/?q={query}",
+	"item": ".article-item",
+	"ready": ".article-item",
+	"fields": {
+		"title": {"selector": ".article-item h3 a"},
+		"url": {"selector": ".article-item h3 a", "attr": "href", "required": true},
+		"snippet": {"selector": ".article-item .excerpt"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["fr"],
+	"disabled": true
+}

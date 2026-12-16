@@ -1,0 +1,17 @@
+{
+	"name": "meneame-net",
+	"category": "web",
+	"kind": "html",
+	"url": "https://www.meneame.net/search?search={query}",
+	"item": ".news-summary",
+	"ready": ".news-summary",
+	"fields": {
+		"title": {"selector": ".news-summary h2 a"},
+		"url": {"selector": ".news-summary h2 a", "attr": "href", "required": true},
+		"snippet": {"selector": ".news-summary .news-content"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["es"],
+	"disabled": true
+}

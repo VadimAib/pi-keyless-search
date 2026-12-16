@@ -1,0 +1,17 @@
+{
+	"name": "baidu-baike",
+	"category": "reference",
+	"kind": "html",
+	"url": "https://baike.baidu.com/s?word={query}",
+	"item": ".lemmaWgt-posterTitle, .lemma-summary",
+	"ready": ".lemmaWgt-posterTitle",
+	"fields": {
+		"title": {"selector": ".lemmaWgt-posterTitle h1, .lemmaWgt-posterTitle h2"},
+		"url": {"selector": ".lemmaWgt-posterTitle a", "attr": "href", "required": true},
+		"snippet": {"selector": ".lemma-summary"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["zh"],
+	"disabled": true
+}

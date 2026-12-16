@@ -166,30 +166,34 @@ The content is usually reachable another way (all measured `200`):
 
 ## Built-in engines
 
-21 recipes ship in `recipes/core/`. 11 are enabled by default; the other
-ten are present but off until you name them (or clear `disabled`).
+55 recipes ship in `recipes/core/`. 25 are enabled by default; the other
+30 are present but off until you name them (or clear `disabled`).
 
 | Category | Enabled by default |
 |---|---|
 | `academic` | crossref, cyberleninka |
 | `code` | github, npm, stackexchange |
-| `reference` | openlibrary |
+| `reference` | openlibrary, wikipedia-de, wikipedia-es, wikipedia-fr, wikipedia-ja, wikipedia-ru, wikipedia-zh |
 | `news` | hn, devto |
 | `media` | openverse |
-| `web` | duckduckgo, mwmbl, wiby |
+| `web` | duckduckgo, duckduckgo-de, duckduckgo-es, duckduckgo-fr, duckduckgo-ru, mwmbl, wiby |
 
 Opt-in (add to `engines`, or remove from `disabled`): europepmc, zenodo, doaj,
 internet archive (`archive`), gitlab, huggingface, nuget, packagist,
-rubygems, dockerhub.
+rubygems, dockerhub, plus the not-yet-live-verified 4pda-ru, 01net-com,
+51cto, baidu-baike, barrapunto-com, cnblogs, coolshell, developpez-com,
+golem-de, habr-com, heise-de, hudong, infoq-cn, meneame-net, oschina,
+ruanyifeng, segmentfault, v2ex, zenn-dev.
 
-`web` has three engines: DuckDuckGo is the primary general web engine and
+`web` has seven engines: DuckDuckGo is the primary general web engine and
 returns results for programming and documentation queries (for example
-`typescript` → typescriptlang.org, Wikipedia, W3Schools); Mwmbl is a general
-index with a 1000 requests/month per-IP quota that cannot be raised (its API
-takes no key); Wiby is the small, hand-curated "classic web" fallback when the
-other two have nothing. All three run in `all` mode and are merged by rank, so
-a spent Mwmbl quota no longer kills `web` search — DuckDuckGo and Wiby still
-answer.
+`typescript` → typescriptlang.org, Wikipedia, W3Schools); four DuckDuckGo
+language variants (`duckduckgo-de/-es/-fr/-ru`, via the `kl` parameter) share
+its markup; Mwmbl is a general index with a 1000 requests/month per-IP quota
+that cannot be raised (its API takes no key); Wiby is the small,
+hand-curated "classic web" fallback when the other two have nothing. All run
+in `all` mode and are merged by rank, so a spent Mwmbl quota no longer kills
+`web` search — the others still answer.
 
 DuckDuckGo result links go through a `duckduckgo.com/l/?uddg=…` redirect that
 a browser follows; a plain HTTP client (including `web_fetch`) may get `400` on
@@ -230,8 +234,15 @@ Workaround that works in practice:
   `403`/`521`/certificate errors on CSDN, Zhihu, Juejin, aerith.net and
   ysinc.co.jp; the tool names the barrier and the alternatives it tried.
 
-There are no keyless APIs for these sites, so no engine can be added for them
-without a key or a JavaScript renderer.
+Per-language Wikipedia (`wikipedia-ru/ja/zh/de/fr/es`) and DuckDuckGo
+(`duckduckgo-ru/de/fr/es`) recipes ship enabled by default and cover those
+languages via Wikipedia and DuckDuckGo itself. Dedicated Chinese/Japanese
+sources (`baidu-baike`, `qiita-com`, `zenn-dev` and others) also ship as
+recipes but are disabled pending live verification — name them with
+`engines: [...]` after a successful `node scripts/probe.mjs --engines <name>`.
+For the sites below (CSDN, Zhihu, Juejin, aerith.net, ysinc.co.jp) there are
+no keyless APIs, so no engine can be added for them without a key or a
+JavaScript renderer.
 
 ## Config
 

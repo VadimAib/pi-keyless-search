@@ -1,0 +1,17 @@
+{
+	"name": "duckduckgo-fr",
+	"category": "web",
+	"kind": "html",
+	"url": "https://html.duckduckgo.com/html/?q={query}&kl=fr-fr",
+	"item": ".result",
+	"ready": ".result",
+	"fields": {
+		"title": {"selector": "a.result__a"},
+		"url": {"selector": "a.result__a", "attr": "href"},
+		"snippet": {"selector": ".result__snippet"}
+	},
+	"minIntervalMs": 1000,
+	"order": 95,
+	"languages": ["fr"],
+	"disabled": false
+}

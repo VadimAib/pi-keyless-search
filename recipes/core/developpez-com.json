@@ -1,0 +1,17 @@
+{
+	"name": "developpez-com",
+	"category": "web",
+	"kind": "html",
+	"url": "https://www.developpez.com/search/?q={query}",
+	"item": ".result",
+	"ready": ".result",
+	"fields": {
+		"title": {"selector": ".result h3 a"},
+		"url": {"selector": ".result h3 a", "attr": "href", "required": true},
+		"snippet": {"selector": ".result p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["fr"],
+	"disabled": true
+}

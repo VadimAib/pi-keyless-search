@@ -1,0 +1,17 @@
+{
+	"name": "wikipedia-es",
+	"category": "reference",
+	"kind": "json",
+	"url": "https://es.wikipedia.org/w/api.php?action=query&list=search&srsearch={query}&format=json&srlimit={limit}",
+	"results": "query/search",
+	"urlTemplate": "https://es.wikipedia.org/wiki/{title}",
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "title", "required": true},
+		"snippet": {"path": "snippet"}
+	},
+	"minIntervalMs": 1000,
+	"order": 100,
+	"languages": ["es"],
+	"disabled": false
+}

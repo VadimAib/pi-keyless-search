@@ -1,0 +1,17 @@
+{
+	"name": "coolshell",
+	"category": "web",
+	"kind": "html",
+	"url": "https://coolshell.cn/?s={query}",
+	"item": ".post, .search-result",
+	"ready": ".post",
+	"fields": {
+		"title": {"selector": "h2 a, .entry-title a, h3 a"},
+		"url": {"selector": "h2 a, .entry-title a, h3 a", "attr": "href", "required": true},
+		"snippet": {"selector": ".entry-summary, .excerpt, p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["zh"],
+	"disabled": true
+}

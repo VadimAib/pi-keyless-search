@@ -1,0 +1,17 @@
+{
+	"name": "v2ex",
+	"category": "web",
+	"kind": "html",
+	"url": "https://www.v2ex.com/search?q={query}",
+	"item": ".cell, .search-result",
+	"ready": ".cell",
+	"fields": {
+		"title": {"selector": "h3 a, .title a"},
+		"url": {"selector": "h3 a, .title a", "attr": "href", "required": true},
+		"snippet": {"selector": ".summary, .excerpt, p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["zh"],
+	"disabled": true
+}

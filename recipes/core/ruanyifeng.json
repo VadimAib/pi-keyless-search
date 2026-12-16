@@ -1,0 +1,17 @@
+{
+	"name": "ruanyifeng",
+	"category": "web",
+	"kind": "html",
+	"url": "https://www.ruanyifeng.com/blog/search/?q={query}",
+	"item": ".post, .search-result",
+	"ready": ".post",
+	"fields": {
+		"title": {"selector": "h2 a, .title a, h3 a"},
+		"url": {"selector": "h2 a, .title a, h3 a", "attr": "href", "required": true},
+		"snippet": {"selector": ".summary, .excerpt, p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["zh"],
+	"disabled": true
+}

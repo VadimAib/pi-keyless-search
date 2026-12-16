@@ -1,0 +1,17 @@
+{
+	"name": "heise-de",
+	"category": "web",
+	"kind": "html",
+	"url": "https://www.heise.de/suche?q={query}",
+	"item": "article",
+	"ready": "article",
+	"fields": {
+		"title": {"selector": "h2 a, h3 a"},
+		"url": {"selector": "h2 a, h3 a", "attr": "href", "required": true},
+		"snippet": {"selector": "p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["de"],
+	"disabled": true
+}

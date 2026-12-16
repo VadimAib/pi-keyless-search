@@ -75,7 +75,10 @@ test('a window change resets the counter', () => {
 
 test('exhaust parks the engine for the rest of the window', () => {
 	const {path} = freshStore();
-	const start = Date.now();
+	// Use noon today so start + 1 hour stays in the same day regardless of when the test runs.
+	const today = new Date();
+	today.setHours(12, 0, 0, 0);
+	const start = today.getTime();
 	const quota = {limit: 5, window: 'day'};
 	const parked = new QuotaStore(path, () => start);
 	parked.reserve('e', quota);

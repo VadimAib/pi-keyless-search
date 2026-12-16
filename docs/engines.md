@@ -86,17 +86,54 @@ Verified 2026-12-16: `search_by_date` answers 200 with `created_at` descending
 | DuckDuckGo | web | — | HTML (`html.duckduckgo.com/html/?q={query}`, `.result` items); the primary general `web` engine. Returns results for programming and documentation queries (`typescript` → typescriptlang.org, Wikipedia, W3Schools). Result links are `duckduckgo.com/l/?uddg=…` redirects that a browser follows; a plain HTTP client may get `400` on them, so treat the URL as a pointer and rely on the inline title/snippet. Probed: `WORKS`, ~10 results, ~1–2 s |
 | Wiby | web | — | HTML (`blockquote:has(a.tlink)`); the narrow "classic web" fallback when DuckDuckGo or Mwmbl have nothing. Enabled by default since 2026-12-16. Probed 2026-12-16: `WORKS`, 10 results, ~1 s; an empty query answers "That's everything I could find" (matched by the `empty` selector) |
 | Mwmbl | web | — | JSON (`api.mwmbl.org/api/v2/search/`); general web index but a 1000-requests/month per-IP quota with no key, so it can be spent. Kept as a fallback alongside DuckDuckGo and Wiby. |
+| Wikipedia (ru, ja, zh, de, fr, es) | reference | — | Per-language Wikipedia API (`action=query&list=search`, `srlimit={limit}`). Probed 2026-12-16: WORKS for all six. `zh.wikipedia.org` (and other language editions) are blocked inside mainland China by the GFW; they work from elsewhere. |
+| DuckDuckGo (ru, de, fr, es) | web | — | HTML (`html.duckduckgo.com/html/?q={query}&kl=xx-xx`). Probed 2026-12-16: WORKS for all four. |
+| qiita-com | web | ja | HTML (`qiita.com/search?q={query}`, `h3 a` items). Probed 2026-12-16: WORKS. |
+| t3n-de | web | de | HTML (`t3n.de/suche/?q={query}`, `a[href*="/news/"]` items). Probed 2026-12-16: WORKS. |
+| pro-linux-de | web | de | HTML (`www.pro-linux.de/suche/?q={query}`, `li` items). Probed 2026-12-16: WORKS. |
+
+### Not yet live-verified (disabled by default)
+
+19 more recipes ship `"disabled": true` pending a live probe:
+`baidu-baike`, `hudong`, `cnblogs`, `oschina`, `infoq-cn`, `coolshell`, `ruanyifeng`, `51cto`, `v2ex`, `segmentfault` (Chinese); `zenn-dev` (Japanese); `heise-de`, `golem-de` (German); `developpez-com`, `01net-com` (French); `barrapunto-com`, `meneame-net` (Spanish); `4pda-ru`, `habr-com` (Russian). Name them explicitly (`engines: [...]`), run `node scripts/probe.mjs --engines <name>` to verify, and after a successful probe flip `"disabled": true` to `false`.
+
+### Live-probe results 2026-12-16
+
+| Recipe | Language | Verdict | Notes |
+|---|---|---|---|
+| t3n-de | de | WORKS | `a[href*="/news/"]` items |
+| pro-linux-de | de | WORKS | `li` items |
+| baidu-baike | zh | FAILS | HTTP 404 on search URL |
+| hudong | zh | FAILS | ready selector `.search_result` not found |
+| cnblogs | zh | FAILS | HTTP 404 on search URL |
+| oschina | zh | FAILS | ready selector `.search-item` not found |
+| infoq-cn | zh | FAILS | ready selector `.search-item` not found |
+| coolshell | zh | FAILS | request timeout |
+| ruanyifeng | zh | FAILS | connection reset |
+| 51cto | zh | FAILS | ready selector `.search-item` not found |
+| v2ex | zh | FAILS | HTTP 403 blocked |
+| segmentfault | zh | FAILS | ready selector `.search-result` not found |
+| zenn-dev | ja | FAILS | ready selector `.SearchResult_item` not found |
+| heise-de | de | FAILS | ready selector `.article` not found |
+| golem-de | de | FAILS | ready selector `.news` not found |
+| developpez-com | fr | FAILS | HTTP 404 on search URL |
+| 01net-com | fr | FAILS | HTTP 403 blocked |
+| barrapunto-com | es | FAILS | DNS not found |
+| meneame-net | es | FAILS | ready selector `.news-summary` not found |
+| 4pda-ru | ru | FAILS | DNS not found |
+| habr-com | ru | FAILS | ready selector `.tm-article-snippet` not found |
 
 ## Does not work: do not retry without a new reason
 
 Re-probed 2026-12-15: the 20 working recipes above were re-probed one request
 each (`node scripts/probe.mjs`); these rows were not re-probed and keep their
 2026-12-13 verdict unless a note says otherwise. Re-probed again 2026-12-16
-after Wiby was added: all 21 recipes `WORKS` (`node scripts/probe.mjs`).
+after Wiby and the multilingual recipes were added: 34 recipes `WORKS`
+(21 + 10 multilingual + qiita-com, t3n-de, pro-linux-de, `node scripts/probe.mjs`).
 
 | Engine | Answer | Why |
 |---|---|---|
-| Wikipedia / Wikidata | 429 | per-IP limit; their policy wants a UA with contact info |
+| Wikipedia (en) / Wikidata | 429 | per-IP limit; their policy wants a UA with contact info. The per-language recipes `wikipedia-ru/ja/zh/de/fr/es` are separate engines and probed WORKS 2026-12-16 — except from mainland China, where `zh.wikipedia.org` and other editions are blocked by the GFW. |
 | GDELT | 429 | 1 request per 5 seconds |
 | Lobsters | 200 HTML | "Making sure you're not a bot!" |
 | Maven Central | no answer | unreachable from the probe machine |

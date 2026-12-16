@@ -1,0 +1,17 @@
+{
+	"name": "zenn-dev",
+	"category": "web",
+	"kind": "html",
+	"url": "https://zenn.dev/search?q={query}&type=article",
+	"item": ".SearchResult_item",
+	"ready": ".SearchResult_item",
+	"fields": {
+		"title": {"selector": ".SearchResult_itemTitle a"},
+		"url": {"selector": ".SearchResult_itemTitle a", "attr": "href", "required": true},
+		"snippet": {"selector": ".SearchResult_itemDescription"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["ja"],
+	"disabled": true
+}

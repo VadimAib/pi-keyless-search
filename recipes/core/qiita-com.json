@@ -1,0 +1,17 @@
+{
+	"name": "qiita-com",
+	"category": "web",
+	"kind": "html",
+	"url": "https://qiita.com/search?q={query}",
+	"item": "h3 a",
+	"ready": "h3 a",
+	"fields": {
+		"title": {},
+		"url": {"attr": "href", "required": true},
+		"snippet": {"selector": "p"}
+	},
+	"minIntervalMs": 2000,
+	"order": 100,
+	"languages": ["ja"],
+	"disabled": false
+}
