@@ -55,7 +55,7 @@ First public release.
   `queryStyle: "tags"`, `onTimeout` fallback, HTML recipes with
   `ready`/`empty`/`blocked` selectors.
 - `/websearch doctor [--probe]` and `/websearch state clear`.
-- A `pi-websearch.json` in the project folder overrides the global config key
+- A `pi-keyless-search.json` in the project folder overrides the global config key
   by key (trusted projects only).
 - Offline test suite (fixture server, no network), nightly live smoke check,
   and `probe`/`smoke` scripts.

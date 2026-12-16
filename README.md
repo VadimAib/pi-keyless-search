@@ -1,4 +1,4 @@
-# pi-websearch
+# pi-keyless-search
 
 Web search and page fetch for [pi](https://pi.dev), as a pi extension. No MCP, no
 API keys. Two tools:
@@ -14,7 +14,7 @@ JSON, or 429), so the built-in engines stand on their own.
 
 ## Install
 
-`pi-websearch` is a [pi package](https://pi.dev). Install it into pi:
+`pi-keyless-search` is a [pi package](https://pi.dev). Install it into pi:
 
 ```bash
 pi install npm:pi-keyless-search
@@ -192,14 +192,14 @@ lives in [`docs/engines.md`](docs/engines.md).
 
 ## Config
 
-Options live in a JSON file (override the path with `PI_WEBSEARCH_CONFIG`):
+Options live in a JSON file (override the path with `PI_KEYLESS_SEARCH_CONFIG`):
 
 | Platform | Path |
 |---|---|
-| Windows | `%APPDATA%\pi-websearch\config.json` (falls back to `%LOCALAPPDATA%`, then the home directory) |
-| Linux, macOS | `~/.config/pi-websearch/config.json` |
+| Windows | `%APPDATA%\pi-keyless-search\config.json` (falls back to `%LOCALAPPDATA%`, then the home directory) |
+| Linux, macOS | `~/.config/pi-keyless-search/config.json` |
 
-A `pi-websearch.json` in the folder pi runs in overrides the global file key by
+A `pi-keyless-search.json` in the folder pi runs in overrides the global file key by
 key, so a project can pin its own engines or limits without touching the global
 config.
 
@@ -376,8 +376,8 @@ the whole call.
 A recipe can set `"quota": {"limit": 1000, "window": "month"}` (or
 `"window": "day"`): one reservation is taken from a persisted counter before
 each request, so a monthly spend survives restarts that the session pacer
-cannot. The counter lives in `%LOCALAPPDATA%\pi-websearch\quota.json`
-(Windows) or `~/.cache/pi-websearch/quota.json`; `PI_WEBSEARCH_STATE` or the
+cannot. The counter lives in `%LOCALAPPDATA%\pi-keyless-search\quota.json`
+(Windows) or `~/.cache/pi-keyless-search/quota.json`; `PI_KEYLESS_SEARCH_STATE` or the
 config `quotaFile` points it elsewhere. A `429` exhausts the engine's whole
 window, so the next search fails fast with `quota exhausted` instead of
 spending another request. Mwmbl ships with 1000/month; StackExchange with
@@ -436,7 +436,7 @@ engines because a required field was missing. In `web_search` it's returned in
 ```
 
 `doctor` reads the same config the tools read, so it shows what is actually in
-force, including a project `pi-websearch.json`. `--probe` spends one request
+force, including a project `pi-keyless-search.json`. `--probe` spends one request
 per enabled engine and respects pacing and quotas. `state clear` deletes the
 quota file and drops the session caches; the next search starts from zero.
 
@@ -468,19 +468,19 @@ cases — `--engines devto`, and the opt-in engines in the default set — are
 informational and never fail `--check`. A known, down
 case is listed in `scripts/smoke-known-failures.json` with an expiry date
 (`case`, `until`, `reason`); the entry is ignored once expired, so the case is
-re-checked automatically. `PI_WEBSEARCH_SMOKE_KNOWN_FAILURES` points the list
+re-checked automatically. `PI_KEYLESS_SEARCH_SMOKE_KNOWN_FAILURES` points the list
 elsewhere (used by the offline test of the `--check` path).
 
 ## Migrating from pi-webveil
 
-`pi-websearch` registers the same two tool names as `pi-webveil`, so the two
+`pi-keyless-search` registers the same two tool names as `pi-webveil`, so the two
 cannot be installed together: the second registration conflicts. To switch:
 
 1. Remove the old package: `pi uninstall npm:pi-webveil`, or delete
    `"npm:pi-webveil"` from `packages` in `~/.pi/agent/settings.json`.
 2. Install this one: `pi install npm:pi-keyless-search`.
 3. Rename the parameter: `web_search` takes `limit`, not `max_results`.
-4. Move the config: `webveil.json` in a folder becomes `pi-websearch.json`;
+4. Move the config: `webveil.json` in a folder becomes `pi-keyless-search.json`;
    the global file moves to the path in [Config](#config). Keys are not
    identical: `max_results` is `limit` here (step 3), and a proxy/egress key
    has no meaning in this package — it has no proxy setting.

@@ -11,7 +11,7 @@ import {withServer} from './helpers/server.mjs';
  * The `--check` failure path, exercised without a network: a config that
  * disables every engine makes each enabled category fail, so the check is
  * decided entirely by the known-failures list (a temp file, pointed at by
- * PI_WEBSEARCH_SMOKE_KNOWN_FAILURES, never the repo one).
+ * PI_KEYLESS_SEARCH_SMOKE_KNOWN_FAILURES, never the repo one).
  */
 const CATEGORIES = ['web', 'academic', 'code', 'reference', 'news', 'media'];
 
@@ -19,8 +19,8 @@ function runSmoke(dir, args) {
 	return new Promise((resolve) => {
 		const env = {
 			...process.env,
-			PI_WEBSEARCH_CONFIG: join(dir, 'config.json'),
-			PI_WEBSEARCH_SMOKE_KNOWN_FAILURES: join(dir, 'known.json'),
+			PI_KEYLESS_SEARCH_CONFIG: join(dir, 'config.json'),
+			PI_KEYLESS_SEARCH_SMOKE_KNOWN_FAILURES: join(dir, 'known.json'),
 		};
 		execFile(process.execPath, ['scripts/smoke.mjs', ...args], {env}, (error, stdout, stderr) => {
 			resolve({status: error ? error.code : 0, stdout, stderr, output: `${stdout}${stderr}`});
@@ -41,7 +41,7 @@ function fixture(dir) {
 }
 
 test('--check exits 1 when an enabled category has no results and no known failure', async () => {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-smoke-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-smoke-'));
 	fixture(dir);
 	writeFileSync(join(dir, 'known.json'), JSON.stringify({failures: []}));
 
@@ -53,7 +53,7 @@ test('--check exits 1 when an enabled category has no results and no known failu
 });
 
 test('--check exits 0 while every failing category has an unexpired known failure', async () => {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-smoke-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-smoke-'));
 	fixture(dir);
 	writeFileSync(
 		join(dir, 'known.json'),
@@ -68,7 +68,7 @@ test('--check exits 0 while every failing category has an unexpired known failur
 });
 
 test('an expired known failure is ignored and the category is checked again', async () => {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-smoke-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-smoke-'));
 	fixture(dir);
 	// Every category is covered except `news`, which has an expired entry.
 	writeFileSync(
@@ -88,7 +88,7 @@ test('an expired known failure is ignored and the category is checked again', as
 });
 
 test('--engines runs only the named engine, against its recipe', async () => {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-smoke-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-smoke-'));
 	const recipes = join(dir, 'recipes');
 	mkdirSync(recipes, {recursive: true});
 	writeFileSync(join(dir, 'known.json'), JSON.stringify({failures: []}));

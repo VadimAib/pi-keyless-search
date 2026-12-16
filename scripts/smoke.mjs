@@ -110,9 +110,9 @@ if (CHECK) {
 }
 
 function knownFailures() {
-	// The default file ships with the package; PI_WEBSEARCH_SMOKE_KNOWN_FAILURES
+	// The default file ships with the package; PI_KEYLESS_SEARCH_SMOKE_KNOWN_FAILURES
 	// points elsewhere (tests, deployments).
-	const override = process.env.PI_WEBSEARCH_SMOKE_KNOWN_FAILURES;
+	const override = process.env.PI_KEYLESS_SEARCH_SMOKE_KNOWN_FAILURES;
 	const path = override ?? join(dirname(fileURLToPath(import.meta.url)), 'smoke-known-failures.json');
 	let file;
 	try {

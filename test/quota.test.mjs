@@ -30,7 +30,7 @@ function engine(name, url, quota) {
 }
 
 function freshStore() {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-quota-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-quota-'));
 	const path = join(dir, 'quota.json');
 	return {dir, path, store: new QuotaStore(path)};
 }
@@ -87,17 +87,17 @@ test('exhaust parks the engine for the rest of the window', () => {
 	assert.equal(new QuotaStore(path, () => start + 25 * 3_600_000).reserve('e', quota).ok, true);
 });
 
-test('quotaPath honours PI_WEBSEARCH_STATE, then %LOCALAPPDATA%', () => {
+test('quotaPath honours PI_KEYLESS_SEARCH_STATE, then %LOCALAPPDATA%', () => {
 	assert.equal(
-		quotaPath({env: {PI_WEBSEARCH_STATE: '/state/q.json'}, platform: 'linux'}),
+		quotaPath({env: {PI_KEYLESS_SEARCH_STATE: '/state/q.json'}, platform: 'linux'}),
 		'/state/q.json',
 	);
 	assert.equal(
 		quotaPath({env: {LOCALAPPDATA: 'D:\\Data'}, platform: 'win32'}),
-		'D:\\Data\\pi-websearch\\quota.json',
+		'D:\\Data\\pi-keyless-search\\quota.json',
 	);
 	// Without an override the path is platform-specific.
-	assert.match(quotaPath({env: {}, platform: 'linux'}), /pi-websearch[\\/]quota\.json/);
+	assert.match(quotaPath({env: {}, platform: 'linux'}), /pi-keyless-search[\\/]quota\.json/);
 });
 
 test('a second search after the limit fails with quota exhausted and no request', async () => {

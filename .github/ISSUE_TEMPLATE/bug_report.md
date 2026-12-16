@@ -19,7 +19,7 @@ Paste the tool result, including the `(failed: ...)` line if there is one.
 
 **Environment**
 
-- `pi-websearch` version (`npm view pi-websearch version`, or the commit):
+- `pi-keyless-search` version (`npm view pi-keyless-search version`, or the commit):
 - pi version:
 - OS:
 - Output of `/websearch doctor` (add `--probe` if the problem is an engine

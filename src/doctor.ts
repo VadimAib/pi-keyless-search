@@ -34,7 +34,7 @@ function quotaOf(engine: Engine, overrides: Record<string, {limit: number; windo
 }
 
 export type DoctorOptions = {
-	/** The folder pi runs in; a `pi-websearch.json` there is reported too. */
+	/** The folder pi runs in; a `pi-keyless-search.json` there is reported too. */
 	cwd?: string;
 	/** Ask every enabled engine one question (spends one request per engine). */
 	probe?: boolean;
@@ -52,7 +52,7 @@ export async function doctor(options: DoctorOptions = {}): Promise<string[]> {
 		`config: ${globalPath}${existsSync(globalPath) ? '' : ' (missing, defaults in force)'}`,
 	];
 	if (options.cwd) {
-		const projectPath = join(options.cwd, 'pi-websearch.json');
+		const projectPath = join(options.cwd, 'pi-keyless-search.json');
 		lines.push(`project config: ${projectPath}${existsSync(projectPath) ? '' : ' (missing)'}`);
 	}
 	lines.push(`engines: ${engines.length} (${enabled.length} enabled)`);

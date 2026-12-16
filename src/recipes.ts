@@ -21,7 +21,7 @@ function loadDir(dir: string): Engine[] {
 			validate(engine);
 			engines.push(engine);
 		} catch (error) {
-			throw new Error(`pi-websearch: cannot load ${path}: ${(error as Error).message}`);
+			throw new Error(`pi-keyless-search: cannot load ${path}: ${(error as Error).message}`);
 		}
 	}
 	return engines;

@@ -15,7 +15,7 @@ import type {SearchResponse} from './types.js';
  * export, and tool parameters are plain JSON Schema.
  */
 type ToolContext = {
-	/** The folder pi runs in; a `pi-websearch.json` there overrides the global config. */
+	/** The folder pi runs in; a `pi-keyless-search.json` there overrides the global config. */
 	cwd?: string;
 	/** Present on the real context; a folder config is ignored in an untrusted project. */
 	isProjectTrusted?: () => boolean;
@@ -148,7 +148,7 @@ function projectCwd(ctx: ToolContext | undefined): string | undefined {
 
 /**
  * Session-local: one quota store per resolved file. The default file path
- * comes from `quotaPath` (`PI_WEBSEARCH_STATE`, `%LOCALAPPDATA%`, `~/.cache`);
+ * comes from `quotaPath` (`PI_KEYLESS_SEARCH_STATE`, `%LOCALAPPDATA%`, `~/.cache`);
  * `quotaFile` in the config points elsewhere.
  */
 let sharedQuota: QuotaStore | undefined;
@@ -345,7 +345,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.registerCommand?.('websearch', {
 		description:
-			'Diagnose pi-websearch: /websearch doctor [--probe] [--query "..."]; clear the persisted quotas and parks: /websearch state clear',
+			'Diagnose pi-keyless-search: /websearch doctor [--probe] [--query "..."]; clear the persisted quotas and parks: /websearch state clear',
 		async handler(args, ctx) {
 			const words = args.trim().split(/\s+/).filter(Boolean);
 			const [sub, ...rest] = words;

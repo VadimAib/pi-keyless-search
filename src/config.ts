@@ -55,10 +55,10 @@ export const DEFAULTS: Config = {
  * Resolve the config file path.
  *
  * Precedence:
- * 1. `PI_WEBSEARCH_CONFIG` env var (override for tests and deployments).
- * 2. Windows: `%APPDATA%\pi-websearch\config.json` (falls back to `%LOCALAPPDATA%`,
+ * 1. `PI_KEYLESS_SEARCH_CONFIG` env var (override for tests and deployments).
+ * 2. Windows: `%APPDATA%\pi-keyless-search\config.json` (falls back to `%LOCALAPPDATA%`,
  *    then the user profile home directory).
- * 3. Other platforms: `~/.config/pi-websearch/config.json`.
+ * 3. Other platforms: `~/.config/pi-keyless-search/config.json`.
  *
  * `platform` and `env` are injected for testing; they default to the real process.
  */
@@ -70,13 +70,13 @@ export function configPath(options: {
 	// Join with the target platform's separator: a 'win32' path must carry
 	// backslashes even when a test runs the code on Linux.
 	const joinFor = platform === 'win32' ? win32.join : posix.join;
-	if (env.PI_WEBSEARCH_CONFIG) return env.PI_WEBSEARCH_CONFIG;
+	if (env.PI_KEYLESS_SEARCH_CONFIG) return env.PI_KEYLESS_SEARCH_CONFIG;
 	if (platform === 'win32') {
 		const appData = env.APPDATA;
-		if (appData) return joinFor(appData, 'pi-websearch', 'config.json');
-		return joinFor(env.LOCALAPPDATA ?? homedir(), 'pi-websearch', 'config.json');
+		if (appData) return joinFor(appData, 'pi-keyless-search', 'config.json');
+		return joinFor(env.LOCALAPPDATA ?? homedir(), 'pi-keyless-search', 'config.json');
 	}
-	return joinFor(homedir(), '.config', 'pi-websearch', 'config.json');
+	return joinFor(homedir(), '.config', 'pi-keyless-search', 'config.json');
 }
 
 /**
@@ -88,7 +88,7 @@ function readConfigFile(path: string): Record<string, unknown> {
 	try {
 		return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 	} catch (error) {
-		throw new Error(`pi-websearch: cannot read ${path}: ${(error as Error).message}`);
+		throw new Error(`pi-keyless-search: cannot read ${path}: ${(error as Error).message}`);
 	}
 }
 
@@ -98,7 +98,7 @@ function resolveRecipes(dirs: string[] | undefined, configDir: string): string[]
 }
 
 /**
- * Load the config: the global file, then a `pi-websearch.json` in `cwd` on top
+ * Load the config: the global file, then a `pi-keyless-search.json` in `cwd` on top
  * of it, key by key. The folder file wins where it names a key, so a project
  * can pin its own engines or limits without touching the global config. A
  * relative `recipes` directory is resolved against the file that named it.
@@ -109,7 +109,7 @@ function resolveRecipes(dirs: string[] | undefined, configDir: string): string[]
 export function loadConfig(options: {cwd?: string} = {}): Config {
 	const globalPath = configPath();
 	const globalFile = readConfigFile(globalPath);
-	const projectPath = options.cwd ? join(options.cwd, 'pi-websearch.json') : undefined;
+	const projectPath = options.cwd ? join(options.cwd, 'pi-keyless-search.json') : undefined;
 	const projectFile = projectPath ? readConfigFile(projectPath) : {};
 	const file = {...globalFile, ...projectFile};
 	const recipes = projectFile.recipes !== undefined

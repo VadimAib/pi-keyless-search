@@ -27,21 +27,21 @@ type State = {
 /**
  * Resolve the quota file path.
  *
- * Precedence: `PI_WEBSEARCH_STATE` (a full path, for tests and deployments);
- * Windows `%LOCALAPPDATA%\pi-websearch\quota.json`; elsewhere
- * `~/.cache/pi-websearch/quota.json`.
+ * Precedence: `PI_KEYLESS_SEARCH_STATE` (a full path, for tests and deployments);
+ * Windows `%LOCALAPPDATA%\pi-keyless-search\quota.json`; elsewhere
+ * `~/.cache/pi-keyless-search/quota.json`.
  */
 export function quotaPath(options: {env?: Record<string, string>; platform?: string} = {}): string {
 	const env = options.env ?? process.env;
 	const platform = options.platform ?? process.platform;
 	// Join with the target platform's separator (see configPath).
 	const joinFor = platform === 'win32' ? win32.join : posix.join;
-	if (env.PI_WEBSEARCH_STATE) return env.PI_WEBSEARCH_STATE;
+	if (env.PI_KEYLESS_SEARCH_STATE) return env.PI_KEYLESS_SEARCH_STATE;
 	if (platform === 'win32') {
-		if (env.LOCALAPPDATA) return joinFor(env.LOCALAPPDATA, 'pi-websearch', 'quota.json');
-		return joinFor(homedir(), 'pi-websearch', 'quota.json');
+		if (env.LOCALAPPDATA) return joinFor(env.LOCALAPPDATA, 'pi-keyless-search', 'quota.json');
+		return joinFor(homedir(), 'pi-keyless-search', 'quota.json');
 	}
-	return joinFor(homedir(), '.cache', 'pi-websearch', 'quota.json');
+	return joinFor(homedir(), '.cache', 'pi-keyless-search', 'quota.json');
 }
 
 export class QuotaStore {

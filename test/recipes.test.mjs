@@ -6,7 +6,7 @@ import {test} from 'node:test';
 import {loadEngines} from '../dist/recipes.js';
 
 test('an external recipe with the same name replaces the built-in', () => {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-recipes-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-recipes-'));
 	writeFileSync(
 		join(dir, 'github.json'),
 		JSON.stringify({
@@ -43,7 +43,7 @@ test('the web category has two enabled engines, so one quota cannot kill it', ()
 });
 
 function recipeDir(recipe) {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-recipes-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-recipes-'));
 	writeFileSync(join(dir, 'bad.json'), JSON.stringify(recipe));
 	return dir;
 }

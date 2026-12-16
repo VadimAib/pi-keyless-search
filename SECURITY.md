@@ -17,11 +17,11 @@ and what an attacker gains. Expect an answer within a week.
 - Responses are capped at 5 MB and the returned text at `maxChars`.
 - Search engines are plain recipes: a URL template, a method, field paths. A
   recipe can point at any host, so a recipe directory is trusted input.
-- A `pi-websearch.json` in the project folder is read only when pi reports the
+- A `pi-keyless-search.json` in the project folder is read only when pi reports the
   project as trusted; an untrusted checkout cannot redirect a query.
 - No API keys are read or stored. The only persisted file is the quota/cooldown
-  state (`%LOCALAPPDATA%\pi-websearch\quota.json` on Windows,
-  `~/.cache/pi-websearch/quota.json` elsewhere), which holds engine names,
+  state (`%LOCALAPPDATA%\pi-keyless-search\quota.json` on Windows,
+  `~/.cache/pi-keyless-search/quota.json` elsewhere), which holds engine names,
   counters and park timestamps — no queries, no results.
 
 ## Out of scope

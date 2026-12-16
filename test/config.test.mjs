@@ -7,16 +7,16 @@ import {test} from 'node:test';
 import {loadConfig, configPath} from '../dist/config.js';
 
 function withConfigJson(value, fn) {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-config-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-config-'));
 	const path = value === undefined ? join(dir, 'absent.json') : join(dir, 'config.json');
 	if (value !== undefined) writeFileSync(path, value);
-	const previous = process.env.PI_WEBSEARCH_CONFIG;
-	process.env.PI_WEBSEARCH_CONFIG = path;
+	const previous = process.env.PI_KEYLESS_SEARCH_CONFIG;
+	process.env.PI_KEYLESS_SEARCH_CONFIG = path;
 	try {
 		return fn(path);
 	} finally {
-		if (previous === undefined) delete process.env.PI_WEBSEARCH_CONFIG;
-		else process.env.PI_WEBSEARCH_CONFIG = previous;
+		if (previous === undefined) delete process.env.PI_KEYLESS_SEARCH_CONFIG;
+		else process.env.PI_KEYLESS_SEARCH_CONFIG = previous;
 	}
 }
 
@@ -80,10 +80,10 @@ test('a relative recipes path is resolved against the config file directory', ()
 	});
 });
 
-test('a pi-websearch.json in the project folder overrides the global config key by key', () => {
+test('a pi-keyless-search.json in the project folder overrides the global config key by key', () => {
 	withConfigJson(JSON.stringify({limit: 10, category: 'web', timeoutMs: 20_000}), () => {
-		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
-		writeFileSync(join(project, 'pi-websearch.json'), JSON.stringify({limit: 3, category: 'code'}));
+		const project = mkdtempSync(join(tmpdir(), 'pi-keyless-search-project-'));
+		writeFileSync(join(project, 'pi-keyless-search.json'), JSON.stringify({limit: 3, category: 'code'}));
 
 		const config = loadConfig({cwd: project});
 		assert.equal(config.limit, 3, 'the folder wins');
@@ -94,8 +94,8 @@ test('a pi-websearch.json in the project folder overrides the global config key 
 
 test('a project recipes directory is resolved against the project folder', () => {
 	withConfigJson(JSON.stringify({recipes: ['./global-recipes']}), (path) => {
-		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
-		writeFileSync(join(project, 'pi-websearch.json'), JSON.stringify({recipes: ['./project-recipes']}));
+		const project = mkdtempSync(join(tmpdir(), 'pi-keyless-search-project-'));
+		writeFileSync(join(project, 'pi-keyless-search.json'), JSON.stringify({recipes: ['./project-recipes']}));
 
 		const config = loadConfig({cwd: project});
 		assert.deepEqual(config.recipes, [join(project, 'project-recipes')]);
@@ -105,8 +105,8 @@ test('a project recipes directory is resolved against the project folder', () =>
 
 test('without a cwd the project config is not read', () => {
 	withConfigJson(JSON.stringify({limit: 10}), () => {
-		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
-		writeFileSync(join(project, 'pi-websearch.json'), JSON.stringify({limit: 1}));
+		const project = mkdtempSync(join(tmpdir(), 'pi-keyless-search-project-'));
+		writeFileSync(join(project, 'pi-keyless-search.json'), JSON.stringify({limit: 1}));
 
 		assert.equal(loadConfig().limit, 10);
 	});
@@ -114,8 +114,8 @@ test('without a cwd the project config is not read', () => {
 
 test('a corrupt project config is a named error', () => {
 	withConfigJson(JSON.stringify({limit: 10}), () => {
-		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
-		const path = join(project, 'pi-websearch.json');
+		const project = mkdtempSync(join(tmpdir(), 'pi-keyless-search-project-'));
+		const path = join(project, 'pi-keyless-search.json');
 		writeFileSync(path, '{nope');
 
 		assert.throws(
@@ -140,31 +140,31 @@ test('corrupt JSON is a named error', () => {
 
 test('default config path on non-Windows uses .config', () => {
 	const path = configPath({platform: 'linux', env: {}});
-	assert.match(path, /\.config[\\/]pi-websearch[\\/]config\.json$/);
+	assert.match(path, /\.config[\\/]pi-keyless-search[\\/]config\.json$/);
 });
 
 test('default config path on macOS uses .config', () => {
 	const path = configPath({platform: 'darwin', env: {}});
-	assert.match(path, /\.config[\\/]pi-websearch[\\/]config\.json$/);
+	assert.match(path, /\.config[\\/]pi-keyless-search[\\/]config\.json$/);
 });
 
 test('Windows config path uses APPDATA when set', () => {
 	const path = configPath({platform: 'win32', env: {APPDATA: 'C:\\Users\\user\\AppData\\Roaming'}});
-	assert.equal(path, 'C:\\Users\\user\\AppData\\Roaming\\pi-websearch\\config.json');
+	assert.equal(path, 'C:\\Users\\user\\AppData\\Roaming\\pi-keyless-search\\config.json');
 });
 
 test('Windows config path falls back to LOCALAPPDATA when APPDATA is missing', () => {
 	const path = configPath({platform: 'win32', env: {LOCALAPPDATA: 'C:\\Users\\user\\AppData\\Local'}});
-	assert.equal(path, 'C:\\Users\\user\\AppData\\Local\\pi-websearch\\config.json');
+	assert.equal(path, 'C:\\Users\\user\\AppData\\Local\\pi-keyless-search\\config.json');
 });
 
 test('Windows config path falls back to homedir when neither APPDATA nor LOCALAPPDATA is set', () => {
 	const path = configPath({platform: 'win32', env: {}});
-	assert.match(path, /pi-websearch[\\/]config\.json$/);
+	assert.match(path, /pi-keyless-search[\\/]config\.json$/);
 	assert.ok(!path.includes('.config'));
 });
 
-test('PI_WEBSEARCH_CONFIG overrides platform default', () => {
-	const path = configPath({platform: 'win32', env: {PI_WEBSEARCH_CONFIG: 'C:\\custom\\config.json'}});
+test('PI_KEYLESS_SEARCH_CONFIG overrides platform default', () => {
+	const path = configPath({platform: 'win32', env: {PI_KEYLESS_SEARCH_CONFIG: 'C:\\custom\\config.json'}});
 	assert.equal(path, 'C:\\custom\\config.json');
 });

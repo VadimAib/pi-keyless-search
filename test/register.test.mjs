@@ -18,16 +18,16 @@ function fakePi() {
 
 /** A temp config so the command does not read the real user config. */
 function withTempConfig(fn) {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-register-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-register-'));
 	const path = join(dir, 'config.json');
 	writeFileSync(path, JSON.stringify({disabled: []}));
-	const previous = process.env.PI_WEBSEARCH_CONFIG;
-	process.env.PI_WEBSEARCH_CONFIG = path;
+	const previous = process.env.PI_KEYLESS_SEARCH_CONFIG;
+	process.env.PI_KEYLESS_SEARCH_CONFIG = path;
 	try {
 		return fn();
 	} finally {
-		if (previous === undefined) delete process.env.PI_WEBSEARCH_CONFIG;
-		else process.env.PI_WEBSEARCH_CONFIG = previous;
+		if (previous === undefined) delete process.env.PI_KEYLESS_SEARCH_CONFIG;
+		else process.env.PI_KEYLESS_SEARCH_CONFIG = previous;
 	}
 }
 

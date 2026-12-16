@@ -8,23 +8,23 @@ import {clearState, doctor} from '../dist/doctor.js';
 
 /** A temp config plus a temp state file, restored after the test. */
 function withState(config, state, fn) {
-	const dir = mkdtempSync(join(tmpdir(), 'pi-websearch-doctor-'));
+	const dir = mkdtempSync(join(tmpdir(), 'pi-keyless-search-doctor-'));
 	const configPath = join(dir, 'config.json');
 	const statePath = join(dir, 'quota.json');
 	writeFileSync(configPath, JSON.stringify(config));
 	if (state !== undefined) writeFileSync(statePath, JSON.stringify(state));
 	const previous = {
-		config: process.env.PI_WEBSEARCH_CONFIG,
-		state: process.env.PI_WEBSEARCH_STATE,
+		config: process.env.PI_KEYLESS_SEARCH_CONFIG,
+		state: process.env.PI_KEYLESS_SEARCH_STATE,
 	};
-	process.env.PI_WEBSEARCH_CONFIG = configPath;
-	process.env.PI_WEBSEARCH_STATE = statePath;
+	process.env.PI_KEYLESS_SEARCH_CONFIG = configPath;
+	process.env.PI_KEYLESS_SEARCH_STATE = statePath;
 	try {
 		return fn({configPath, statePath});
 	} finally {
 		for (const [key, value] of [
-			['PI_WEBSEARCH_CONFIG', previous.config],
-			['PI_WEBSEARCH_STATE', previous.state],
+			['PI_KEYLESS_SEARCH_CONFIG', previous.config],
+			['PI_KEYLESS_SEARCH_STATE', previous.state],
 		]) {
 			if (value === undefined) delete process.env[key];
 			else process.env[key] = value;
@@ -69,10 +69,10 @@ test('doctor says the state is off when both features are disabled', async () =>
 
 test('doctor reports the project config when a cwd is given', async () => {
 	await withState({disabled: []}, undefined, async () => {
-		const project = mkdtempSync(join(tmpdir(), 'pi-websearch-project-'));
-		writeFileSync(join(project, 'pi-websearch.json'), JSON.stringify({limit: 3}));
+		const project = mkdtempSync(join(tmpdir(), 'pi-keyless-search-project-'));
+		writeFileSync(join(project, 'pi-keyless-search.json'), JSON.stringify({limit: 3}));
 		const report = (await doctor({cwd: project})).join('\n');
-		assert.match(report, /project config: .*pi-websearch\.json$/m);
+		assert.match(report, /project config: .*pi-keyless-search\.json$/m);
 	});
 });
 
