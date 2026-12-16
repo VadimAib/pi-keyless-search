@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {deflateSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {assertPublicUrl, fetchPage} from '../dist/fetch.js';
+import {assertPublicUrl, alternateUrlsFor, fetchPage} from '../dist/fetch.js';
 import {FetchCache} from '../dist/cache.js';
 import {withServer} from './helpers/server.mjs';
 
@@ -383,6 +383,88 @@ test('a fetch without a cache option never stores anything', async () => {
 		await fetchPage(`${server.base}/page.html`, {allowPrivate: true});
 		assert.equal(server.requests.length, 2, 'both calls hit the network');
 	});
+});
+
+test('alternateUrlsFor maps known Cloudflare hosts to their API mirrors', () => {
+	assert.deepEqual(
+		alternateUrlsFor(new URL('https://www.npmjs.com/package/cheerio')),
+		['https://registry.npmjs.org/cheerio'],
+	);
+	assert.deepEqual(
+		alternateUrlsFor(new URL('https://stackoverflow.com/questions/11227809')),
+		['https://api.stackexchange.com/2.3/questions/11227809?filter=withbody&site=stackoverflow'],
+	);
+	assert.deepEqual(
+		alternateUrlsFor(new URL('https://medium.com/@nodejs')),
+		['https://medium.com/feed/@nodejs'],
+	);
+});
+
+test('alternateUrlsFor is empty for unknown hosts and non-matching paths', () => {
+	assert.deepEqual(alternateUrlsFor(new URL('https://github.com/cheeriojs/cheerio')), []);
+	assert.deepEqual(alternateUrlsFor(new URL('https://www.npmjs.com/other-path')), []);
+	assert.deepEqual(alternateUrlsFor(new URL('https://stackoverflow.com/about')), []);
+});
+
+test('a 403 falls back to a configured mirror instead of failing', async () => {
+	const blocked = readFileSync(new URL('./fixtures/cloudflare-403.html', import.meta.url));
+	const mirror = JSON.stringify({name: 'cheerio', readme: '# Cheerio'});
+	await withServer(
+		{
+			routes: {
+				'/package/cheerio': {status: 403, body: blocked},
+				'/cheerio': {body: mirror, headers: {'content-type': 'application/json'}},
+			},
+		},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/package/cheerio`, {
+				allowPrivate: true,
+				alternateUrls: () => [`${server.base}/cheerio`],
+			});
+			assert.equal(page.kind, 'text');
+			assert.match(page.text, /"name"/);
+			assert.match(page.text, /cheerio/);
+			assert.match(page.text, /# Cheerio/);
+			assert.equal(server.requests.length, 2, 'the mirror was requested after the 403');
+		},
+	);
+});
+
+test('a 403 with no working mirror names the alternatives in the error', async () => {
+	const blocked = readFileSync(new URL('./fixtures/cloudflare-403.html', import.meta.url));
+	await withServer(
+		{
+			routes: {
+				'/package/cheerio': {status: 403, body: blocked},
+				'/cheerio': {status: 403, body: blocked},
+			},
+		},
+		async (server) => {
+			await assert.rejects(
+				fetchPage(`${server.base}/package/cheerio`, {
+					allowPrivate: true,
+					alternateUrls: () => [`${server.base}/cheerio`],
+				}),
+				(error) =>
+					/refused the request \(HTTP 403\)/.test(error.message) &&
+					/Tried alternatives/.test(error.message) &&
+					/cheerio/.test(error.message),
+			);
+		},
+	);
+});
+
+test('a 403 on an unknown host still names bot protection', async () => {
+	const blocked = readFileSync(new URL('./fixtures/cloudflare-403.html', import.meta.url));
+	await withServer(
+		{routes: {'/page': {status: 403, body: blocked}}},
+		async (server) => {
+			await assert.rejects(
+				fetchPage(`${server.base}/page`, {allowPrivate: true}),
+				/refused the request \(HTTP 403\)/,
+			);
+		},
+	);
 });
 
 /** A minimal PDF with one content stream per entry; `flate` compresses them.

@@ -153,6 +153,28 @@ JSON with the readme), `api.stackexchange.com/2.3/questions/11227809?filter=with
 (4 585 B), `medium.com/feed/@nodejs` (50 835 B RSS). Reddit has none:
 `.json` and `old.reddit.com` are 403 too.
 
+### Working around Cloudflare (P2-15, implemented 2026-12-17)
+
+`web_fetch` now tries a public API / feed mirror before giving up on a 403.
+The map is declarative (`src/fetch.ts`, `CLOUDFLARE_ALTERNATES`) and covers:
+
+| Blocked URL pattern | Alternative tried | Kind |
+|---|---|---|
+| `www.npmjs.com/package/<name>` | `https://registry.npmjs.org/<name>` | JSON (registry API, includes the readme) |
+| `stackoverflow.com/questions/<id>` | `https://api.stackexchange.com/2.3/questions/<id>?filter=withbody&site=stackoverflow` | JSON (Stack Exchange API) |
+| `medium.com/@<user>` | `https://medium.com/feed/@<user>` | RSS/Atom feed |
+
+Example: `web_fetch("https://www.npmjs.com/package/cheerio")` returns 403 from
+Cloudflare, then falls back to `registry.npmjs.org/cheerio` and returns the
+package JSON (169 055 B measured). If every alternative also returns 403, the
+error names the bot protection and lists the alternatives that were tried,
+instead of a bare `HTTP 403`.
+
+TLS impersonation (webveil, chrome146) remains not adopted: it reaches 200 only
+on the `npmjs.com` apex and still 403 on `www.npmjs.com`, stackoverflow,
+reddit, zhihu, medium and g2, at the cost of a 3.8 MB native package per
+platform.
+
 ## Notes
 
 - Pacing: a recipe's `minIntervalMs` spaces requests to that engine (GitHub 6000,

@@ -173,6 +173,40 @@ function titleFromUrl(url: URL): string {
 	return url.hostname;
 }
 
+/**
+ * Known Cloudflare-protected hosts and their public API / feed mirrors.
+ * When a page returns 403, these alternatives are tried before giving up.
+ * Each entry maps a blocked host to a function that builds alternative URLs
+ * from the blocked URL. An empty list means "no known alternative".
+ *
+ * Kept declarative so an operator can extend the map without touching the
+ * HTTP layer. Measured working (200): registry.npmjs.org for npm,
+ * api.stackexchange.com for Stack Overflow, medium.com/feed for Medium.
+ */
+const CLOUDFLARE_ALTERNATES: Record<string, (url: URL) => string[]> = {
+	'www.npmjs.com': (url) => {
+		const m = /^\/package\/([^/?#]+)$/.exec(url.pathname);
+		if (!m) return [];
+		return [`https://registry.npmjs.org/${m[1]}`];
+	},
+	'stackoverflow.com': (url) => {
+		const m = /^\/questions\/(\d+)$/.exec(url.pathname);
+		if (!m) return [];
+		return [`https://api.stackexchange.com/2.3/questions/${m[1]}?filter=withbody&site=stackoverflow`];
+	},
+	'medium.com': (url) => {
+		const m = /^\/@([^/?#]+)$/.exec(url.pathname);
+		if (!m) return [];
+		return [`https://medium.com/feed/@${m[1]}`];
+	},
+};
+
+/** Alternatives for a blocked URL, or an empty list when none are known. */
+export function alternateUrlsFor(url: URL): string[] {
+	const build = CLOUDFLARE_ALTERNATES[url.hostname];
+	return build ? build(url) : [];
+}
+
 /** Fetch a page and return its readable text, with a size cap and an SSRF guard.
  * `allowPrivate` skips the private-host guard; it is a test seam and is never
  * exposed to the model. `pdfMaxPages` caps how many PDF pages are read.
@@ -188,13 +222,19 @@ export async function fetchPage(
 		pdfMaxPages?: number;
 		maxChars?: number;
 		cache?: FetchCache;
+		/**
+		 * Test seam: overrides the built-in Cloudflare mirror map. Not part of
+		 * the web_fetch API; defaults to `alternateUrlsFor`.
+		 */
+		alternateUrls?: (url: URL) => string[];
 	} = {},
 ): Promise<Page> {
 	const maxChars = clampMaxChars(options.maxChars);
 	const cached = options.cache?.get(FetchCache.key(raw, maxChars));
 	if (cached) return cached;
 	const url = options.allowPrivate ? new URL(raw) : assertPublicUrl(raw);
-	let result: Awaited<ReturnType<typeof httpGet>>;
+	const alternates = (options.alternateUrls ?? alternateUrlsFor)(url);
+	let result: Awaited<ReturnType<typeof httpGet>> | undefined;
 	try {
 		result = await httpGet(url.href, {
 			timeoutMs: options.timeoutMs,
@@ -216,16 +256,51 @@ export async function fetchPage(
 			},
 		});
 	} catch (error) {
-		// A 403 from a bot-protection edge is not a broken URL: say what it is
-		// and what to do instead, since a retry cannot help.
+		// A 403 from a bot-protection edge is not a broken URL: try the site's
+		// own API or a public mirror before giving up. A plain retry cannot help.
 		if (error instanceof HttpError && error.status === 403) {
-			throw new Error(
-				`${url.hostname} refused the request (HTTP 403): the site blocks non-browser clients. ` +
-					'Try the site\'s own API or a mirror (e.g. registry.npmjs.org for npm, ' +
-					'api.stackexchange.com for Stack Overflow), or another source',
-			);
+			let lastError: Error | undefined;
+			for (const alt of alternates) {
+				const altHost = new URL(alt).hostname;
+				try {
+					result = await httpGet(alt, {
+						timeoutMs: options.timeoutMs,
+						signal: options.signal,
+						maxBytes: MAX_BYTES,
+						allowPrivate: options.allowPrivate ? altHost : false,
+						// Each alternate host is re-guarded independently: when a
+						// private test seam is in force, only that alternate host
+						// is excused from the public-address check.
+						guardUrl: (hop) => {
+							if (!options.allowPrivate || hop.hostname !== altHost) assertPublicUrl(hop.href);
+						},
+						onHeaders: (headers) => {
+							const type = mediaType(String(headers['content-type'] ?? ''));
+							if (clearlyBinary(type)) {
+								throw new Error(`cannot read ${type} as text; web_fetch handles HTML, text, JSON and PDF`);
+							}
+						},
+					});
+					break;
+				} catch (err) {
+					lastError = err as Error;
+				}
+			}
+			if (result === undefined) {
+				const list = alternates.join(', ') || 'none configured';
+				throw new Error(
+					`${url.hostname} refused the request (HTTP 403): the site blocks non-browser clients. ` +
+						`Tried alternatives: ${list}. ` +
+						'Try the site\'s own API or a mirror (e.g. registry.npmjs.org for npm, ' +
+						'api.stackexchange.com for Stack Overflow), or another source',
+				);
+			}
+		} else {
+			throw error;
 		}
-		throw error;
+	}
+	if (result === undefined) {
+		throw new Error(`unreachable: fetchPage returned no result for ${raw}`);
 	}
 
 	const kind = classify(result.contentType, result.bytes);
