@@ -1,6 +1,6 @@
 {
   "name": "pi-keyless-search",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Web search and page fetch for pi: keyless built-in engines, no MCP, no API keys.",
   "type": "module",
   "keywords": [
