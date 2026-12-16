@@ -162,13 +162,19 @@ export interface QuotaGate {
  * exhaust, but keeps the persisted cooldown: a park is useful on its own.
  * `cooldownEnabled: false` turns the persisted park off independently.
  */
+export type QuotaGateOptions = {
+	quotaEnabled?: boolean;
+	cooldownEnabled?: boolean;
+};
+
 export function quotaGate(
 	store: QuotaStore | undefined,
 	overrides: Record<string, Quota> = {},
-	quotaEnabled = true,
-	cooldownEnabled = true,
+	options: QuotaGateOptions = {},
 ): QuotaGate | undefined {
 	if (!store) return undefined;
+	const quotaEnabled = options.quotaEnabled ?? true;
+	const cooldownEnabled = options.cooldownEnabled ?? true;
 	// One file read per search; `park` keeps the snapshot current.
 	const parked = cooldownEnabled ? store.parked() : {};
 	return {

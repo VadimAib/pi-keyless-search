@@ -3,11 +3,16 @@ import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {test} from 'node:test';
+import {beforeEach, test} from 'node:test';
 import {QuotaStore, quotaGate, quotaPath} from '../dist/quota.js';
 import {search} from '../dist/chain.js';
 import {pacer} from '../dist/pace.js';
 import {withServer} from './helpers/server.mjs';
+
+// The pacer is a module singleton: a park left by one test would leak into the
+// next. Reset before every test; a test that simulates a restart resets again
+// mid-body on purpose.
+beforeEach(() => pacer.reset());
 
 function engine(name, url, quota) {
 	return {
@@ -199,7 +204,6 @@ test('a version-1 flat quota file is still read', () => {
 });
 
 test('a 429 park survives a restart: the next session fails fast', async () => {
-	pacer.reset();
 	await withServer(
 		{routes: {'/items.json': {status: 429, headers: {'retry-after': '60'}}}},
 		async (server) => {
@@ -223,7 +227,6 @@ test('a 429 park survives a restart: the next session fails fast', async () => {
 });
 
 test('a park survives a restart even when quotas are disabled', async () => {
-	pacer.reset();
 	await withServer(
 		{routes: {'/items.json': {status: 429, headers: {'retry-after': '60'}}}},
 		async (server) => {
@@ -231,14 +234,14 @@ test('a park survives a restart even when quotas are disabled', async () => {
 			const recipe = engine('e', `${server.base}/items.json?q={query}`);
 
 			await assert.rejects(
-				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {}, false)}),
+				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {}, {quotaEnabled: false})}),
 				/blocked: HTTP 429/,
 			);
 
 			// A new process: a fresh pacer and a new store over the same file.
 			pacer.reset();
 			await assert.rejects(
-				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {}, false)}),
+				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {}, {quotaEnabled: false})}),
 				/rate limited/,
 			);
 			assert.equal(server.requests.length, 1, 'the park was persisted without quotas');
@@ -247,7 +250,6 @@ test('a park survives a restart even when quotas are disabled', async () => {
 });
 
 test('cooldownEnabled false does not persist a park', async () => {
-	pacer.reset();
 	await withServer(
 		{routes: {'/items.json': {status: 429, headers: {'retry-after': '60'}}}},
 		async (server) => {
@@ -255,14 +257,14 @@ test('cooldownEnabled false does not persist a park', async () => {
 			const recipe = engine('e', `${server.base}/items.json?q={query}`);
 
 			await assert.rejects(
-				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {}, true, false)}),
+				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {}, {quotaEnabled: true, cooldownEnabled: false})}),
 				/blocked: HTTP 429/,
 			);
 
 			// A new process: the pacer is fresh and the park was not persisted.
 			pacer.reset();
 			await assert.rejects(
-				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {}, true, false)}),
+				() => search([recipe], 'q', {engines: ['e'], quota: quotaGate(new QuotaStore(path), {}, {quotaEnabled: true, cooldownEnabled: false})}),
 				/blocked: HTTP 429/,
 			);
 			assert.equal(server.requests.length, 2, 'no park was persisted');
@@ -271,12 +273,11 @@ test('cooldownEnabled false does not persist a park', async () => {
 });
 
 test('quotaEnabled false skips the counter but keeps the store', async () => {
-	pacer.reset();
 	await withServer(
 		{routes: {'/items.json': {body: ITEMS, headers: {'content-type': 'application/json'}}}},
 		async (server) => {
 			const {store} = freshStore();
-			const gate = quotaGate(store, {}, false);
+			const gate = quotaGate(store, {}, {quotaEnabled: false});
 			const recipe = engine('e', `${server.base}/items.json?q={query}`, {limit: 1, window: 'day'});
 
 			await search([recipe], 'q', {engines: ['e'], quota: gate});

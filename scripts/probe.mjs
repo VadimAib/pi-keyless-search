@@ -22,6 +22,15 @@ const all = loadEngines({recipes: [], disabled: []});
 const engines = onlyEngines
 	? all.filter((engine) => onlyEngines.includes(engine.name))
 	: all;
+
+if (onlyEngines) {
+	const known = new Set(all.map((engine) => engine.name));
+	const unknown = onlyEngines.filter((name) => !known.has(name));
+	if (unknown.length) {
+		console.error(`probe: no such engine: ${unknown.join(', ')}`);
+		process.exitCode = 1;
+	}
+}
 const query = 'linear b';
 
 for (const engine of engines) {

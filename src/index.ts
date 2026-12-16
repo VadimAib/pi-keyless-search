@@ -167,7 +167,10 @@ export default function (pi: ExtensionAPI) {
 					limit,
 					mode,
 					signal,
-					quota: quotaGate(storeFor(config), config.quota, config.quotaEnabled, config.cooldownEnabled),
+					quota: quotaGate(storeFor(config), config.quota, {
+						quotaEnabled: config.quotaEnabled,
+						cooldownEnabled: config.cooldownEnabled,
+					}),
 					pacing: config.minIntervalMs,
 				});
 				cacheFor(config).set(cacheKey, response);
