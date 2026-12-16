@@ -17,6 +17,8 @@ All notable changes to this package. The format follows
   a real bug: 13 recipes hardcoded the page size, so `limit: 20` returned 10.
 - `web_fetch` names a Cloudflare-style `403` for what it is and suggests the
   site's API or a mirror, instead of a bare `HTTP 403 from <url>`.
+- `devto` is enabled by default: removed `"disabled": true` from
+  `recipes/core/devto.json`. The `news` category now runs `hn` + `devto`.
 
 ### Changed
 

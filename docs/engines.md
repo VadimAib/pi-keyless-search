@@ -81,7 +81,7 @@ Verified 2026-12-16: `search_by_date` answers 200 with `created_at` descending
 | Open Library | reference | — | `docs` |
 | Internet Archive | reference | — | `response/docs` |
 | HN (Algolia) | news | — | `hits` |
-| dev.to | news | — | array at root; searches by `tag`, not full text. The runner reduces a query to 1–3 tags (`queryStyle: "tags"`): `linear b` → `tag=linear&tag=b` (AND). Still off by default |
+| dev.to | news | — | array at root; searches by `tag`, not full text. The runner reduces a query to 1–3 tags (`queryStyle: "tags"`): `linear b` → `tag=linear&tag=b` (AND). enabled by default (devto.json no longer has "disabled": true) |
 | Openverse | media | — | `results`; enabled by default since 2026-12-15 (the only `media` engine) |
 | Wiby | web | — | HTML (`blockquote:has(a.tlink)`); enabled by default since 2026-12-16 as the second `web` engine, so an exhausted Mwmbl quota no longer kills web search. Probed 2026-12-16: `WORKS`, 10 results, ~1 s; an empty query answers "That's everything I could find" (matched by the `empty` selector) |
 

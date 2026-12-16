@@ -102,6 +102,51 @@ test('a results path walks into nested objects', async () => {
 });
 
 test('queryStyle tags turns the query into repeated tag parameters', async () => {
+
+test('queryStyle tags: one word is one tag', async () => {
+	await withServer({}, async (server) => {
+		const engine = jsonEngine(server.base, {
+			url: `${server.base}/items.json?{tags}`,
+			queryStyle: 'tags',
+		});
+
+		await runJsonEngine(engine, 'linear', {limit: 3});
+
+		assert.deepEqual(server.requests[0].query.getAll('tag'), ['linear']);
+	});
+});
+
+test('queryStyle tags: two and three words are all kept', async () => {
+	await withServer({}, async (server) => {
+		const engine = jsonEngine(server.base, {
+			url: `${server.base}/items.json?{tags}`,
+			queryStyle: 'tags',
+		});
+
+		await runJsonEngine(engine, 'rust async', {limit: 3});
+		assert.deepEqual(server.requests[0].query.getAll('tag'), ['rust', 'async']);
+
+		await runJsonEngine(engine, 'rust async runtime', {limit: 3});
+		assert.deepEqual(server.requests[1].query.getAll('tag'), ['rust', 'async', 'runtime']);
+	});
+});
+
+test('queryStyle tags: four or more words keep the three longest meaningful', async () => {
+	await withServer({}, async (server) => {
+		const engine = jsonEngine(server.base, {
+			url: `${server.base}/items.json?{tags}`,
+			queryStyle: 'tags',
+		});
+
+		await runJsonEngine(engine, 'the linear regression model comparison', {limit: 3});
+
+		assert.deepEqual(server.requests[0].query.getAll('tag'), [
+			'linear',
+			'regression',
+			'comparison',
+		]);
+	});
+});
 	await withServer({}, async (server) => {
 		const engine = jsonEngine(server.base, {
 			url: `${server.base}/items.json?{tags}`,

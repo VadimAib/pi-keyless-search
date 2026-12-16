@@ -7,7 +7,6 @@
 	"paging": {},
 	"queryStyle": "tags",
 	"results": "",
-	"disabled": true,
 	"fields": {
 		"title": {"path": "title"},
 		"url": {"path": "url"},

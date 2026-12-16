@@ -161,26 +161,45 @@ The content is usually reachable another way (all measured `200`):
 
 ## Built-in engines
 
-21 recipes ship in `recipes/core/`. Ten are enabled by default; the other
-eleven are present but off until you name them (or clear `disabled`).
+21 recipes ship in `recipes/core/`. 11 are enabled by default; the other
+ten are present but off until you name them (or clear `disabled`).
 
 | Category | Enabled by default |
 |---|---|
 | `academic` | crossref, cyberleninka |
 | `code` | github, npm, stackexchange |
 | `reference` | openlibrary |
-| `news` | hn |
+| `news` | hn, devto |
 | `media` | openverse |
 | `web` | mwmbl, wiby |
 
 Opt-in (add to `engines`, or remove from `disabled`): europepmc, zenodo, doaj,
-devto, internet archive (`archive`), gitlab, huggingface, nuget, packagist,
+internet archive (`archive`), gitlab, huggingface, nuget, packagist,
 rubygems, dockerhub.
 
 `web` has two engines on purpose: Mwmbl's 1000 requests/month is per IP and
 cannot be raised (its API takes no key), so Wiby answers when that budget is
 spent. Wiby indexes the small, hand-curated "classic web", so its results are
 narrower than Mwmbl's; both run in `all` mode and are merged by rank.
+
+If the first `web` search returns nothing, it is usually because Mwmbl's
+per-IP quota is exhausted and Wiby has nothing for that query either. There is
+no general web engine in the package (Google, Bing, DDG are not keyless;
+Cloudflare blocks the useful domains; proxy/Tor is not supported — see
+`docs/engines.md`). In that case switch to another category: `code` for
+development topics, `news` for articles and process discussions, or use
+`web_fetch` on a known documentation URL directly.
+
+### Documentation and process articles
+
+`devto` (dev.to) is enabled by default in the `news` category, but it
+searches **by tag, not full text**: `queryStyle: "tags"` reduces a query to
+1–3 key terms and sends repeated `tag=` parameters (AND logic). A Russian
+query such as "документируй только в конце сессии" will not match dev.to's English tags. For documentation/agile-process topics:
+
+- Use English keywords with `category: "news"`: `web_search(query: "documentation agile", category: "news")` hits dev.to articles tagged `documentation`/`agile` and HN posts.
+- Use `web_fetch` on a known documentation URL directly when `web_search` does not find it.
+- For full-text search over dev.to, name `engines: ["devto"]` explicitly with 1–3 English tags, e.g. `web_search(query: "documentation process", engines: ["devto"])`.
 
 Europe PMC is opt-in because it is slow on multi-word queries: it gets 15 s,
 then one retry with a shorter query at 10 s (see `onTimeout` below). Name it

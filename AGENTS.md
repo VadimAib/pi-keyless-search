@@ -1,4 +1,4 @@
-# pi-websearch — project rules
+# pi-keyless-search — project rules
 
 Project-specific rules. Override the global `~/.pi/agent/AGENTS.md` where they disagree.
 
