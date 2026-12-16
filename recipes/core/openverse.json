@@ -8,7 +8,5 @@
 		"title": {"path": "title"},
 		"url": {"path": "foreign_landing_url"},
 		"snippet": {"path": "creator"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

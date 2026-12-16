@@ -2,11 +2,26 @@
  * One-request probe of every recipe in recipes/core: works (results), or the
  * exact failure reason. Throwaway: used to re-verify docs/engines.md rows.
  * Build first: `npm run build`.
+ *
+ * `--engines devto,zenodo` probes only those engines instead of all of them.
  */
 import {search} from '../dist/chain.js';
 import {loadEngines} from '../dist/recipes.js';
 
-const engines = loadEngines({recipes: [], disabled: []});
+/** The value after `--name`, or undefined. */
+function flag(name) {
+	const index = process.argv.indexOf(name);
+	return index === -1 ? undefined : process.argv[index + 1];
+}
+
+const onlyEngines = flag('--engines')
+	?.split(',')
+	.map((name) => name.trim())
+	.filter(Boolean);
+const all = loadEngines({recipes: [], disabled: []});
+const engines = onlyEngines
+	? all.filter((engine) => onlyEngines.includes(engine.name))
+	: all;
 const query = 'linear b';
 
 for (const engine of engines) {

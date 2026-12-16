@@ -17,7 +17,5 @@
 		"title": {"path": "name"},
 		"url": {"path": "link"},
 		"snippet": {"path": "annotation"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

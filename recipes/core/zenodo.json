@@ -9,7 +9,5 @@
 		"title": {"path": "metadata/title"},
 		"url": {"path": "links/self_html"},
 		"snippet": {"path": "metadata/description"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

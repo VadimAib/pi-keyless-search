@@ -158,32 +158,39 @@ export interface QuotaGate {
 /**
  * Bind a store to a search: an engine's quota comes from the config override
  * (`quota` by engine name), else the recipe. Engines without a quota pass
- * through untouched.
+ * through untouched. `quotaEnabled: false` skips the counter and the 429
+ * exhaust, but keeps the persisted cooldown: a park is useful on its own.
+ * `cooldownEnabled: false` turns the persisted park off independently.
  */
 export function quotaGate(
 	store: QuotaStore | undefined,
 	overrides: Record<string, Quota> = {},
+	quotaEnabled = true,
+	cooldownEnabled = true,
 ): QuotaGate | undefined {
 	if (!store) return undefined;
 	// One file read per search; `park` keeps the snapshot current.
-	const parked = store.parked();
+	const parked = cooldownEnabled ? store.parked() : {};
 	return {
 		reserve(engine) {
+			if (!quotaEnabled) return {ok: true, remaining: Number.POSITIVE_INFINITY, retryAfterMs: 0};
 			const quota = overrides[engine.name] ?? engine.quota;
 			return quota
 				? store.reserve(engine.name, quota)
 				: {ok: true, remaining: Number.POSITIVE_INFINITY, retryAfterMs: 0};
 		},
 		exhaust(engine) {
+			if (!quotaEnabled) return;
 			const quota = overrides[engine.name] ?? engine.quota;
 			if (quota) store.exhaust(engine.name, quota);
 		},
 		park(engine, ms) {
+			if (!cooldownEnabled) return;
 			store.park(engine.name, ms);
 			parked[engine.name] = Math.max(parked[engine.name] ?? 0, ms);
 		},
 		parkedUntil(engine) {
-			return parked[engine.name] ?? 0;
+			return cooldownEnabled ? parked[engine.name] ?? 0 : 0;
 		},
 	};
 }

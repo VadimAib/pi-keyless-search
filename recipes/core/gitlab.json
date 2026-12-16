@@ -9,7 +9,5 @@
 		"title": {"path": "name_with_namespace"},
 		"url": {"path": "web_url"},
 		"snippet": {"path": "description"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

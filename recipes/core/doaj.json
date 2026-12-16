@@ -9,7 +9,5 @@
 		"title": {"path": "bibjson/title"},
 		"url": {"path": "bibjson/link/0/url"},
 		"snippet": {"path": "bibjson/abstract"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

@@ -116,6 +116,28 @@ test('a decompressed body over the cap is refused', async () => {
 	);
 });
 
+test('onHeaders refuses a body before the size cap is reached', async () => {
+	await withServer(
+		{routes: {'/big': {body: 'x'.repeat(1000), headers: {'content-type': 'image/png'}}}},
+		async (server) => {
+			// The body is 1000 bytes and the cap is 10: reaching the cap would mean
+			// the body was read. The header refusal must win.
+			await assert.rejects(
+				httpGet(`${server.base}/big`, {
+					allowPrivate: true,
+					maxBytes: 10,
+					onHeaders: (headers) => {
+						if (String(headers['content-type']).startsWith('image/')) {
+							throw new Error('refused by header');
+						}
+					},
+				}),
+				/refused by header/,
+			);
+		},
+	);
+});
+
 test('private address ranges are recognised, public ones are not', () => {
 	for (const address of [
 		'127.0.0.1',

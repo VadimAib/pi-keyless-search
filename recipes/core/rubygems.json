@@ -9,7 +9,5 @@
 		"title": {"path": "name"},
 		"url": {"path": "project_uri"},
 		"snippet": {"path": "info"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

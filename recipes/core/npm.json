@@ -8,7 +8,5 @@
 		"title": {"path": "package/name"},
 		"url": {"path": "package/links/npm"},
 		"snippet": {"path": "package/description"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

@@ -10,7 +10,5 @@
 		"title": {"path": "id"},
 		"url": {"path": "id"},
 		"snippet": {"path": "tags/0"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

@@ -12,7 +12,7 @@ verdict list).
 | Engine | Category | Limit seen | Notes |
 |---|---|---|---|
 | Crossref | academic | 1 req/s | `message/items`, title is an array (`title/0`) |
-| Europe PMC | academic | — | `resultList/result`; opt-in since 2026-12-15 (slow on multi-word queries): 15 s timeout, then one retry with the first words at 20 s; the default `academic` chain is crossref + cyberleninka. In the same session the probe answered but the smoke case timed out on both attempts — flaky, hence opt-in |
+| Europe PMC | academic | — | `resultList/result`; opt-in since 2026-12-15 (slow on multi-word queries): 15 s timeout, then one retry with the first words at 10 s; the default `academic` chain is crossref + cyberleninka. In the same session the probe answered but the smoke case timed out on both attempts — flaky, hence opt-in |
 | Zenodo | academic | — | `hits/hits` |
 | DOAJ | academic | — | `results`, `bibjson` |
 | CyberLeninka | academic | — | **POST** `/api/search` `{mode,q,size,from}` → `articles`; HTML page is JS-rendered |
@@ -74,7 +74,8 @@ not an engine regression. Known-good hosts for live PDF/fetch checks: `orimi.com
   Crossref 1000, Mwmbl 1000). A `429`/`403` with `Retry-After` or
   `X-RateLimit-Reset` parks the engine for that long; a wait over 10 s fails fast
   with a `rate limited` failure instead of hanging the call. The park is also
-  written to the quota file, so it survives a restart.
+  written to the quota file, so it survives a restart; `cooldownEnabled: false`
+  turns that persistence off independently of `quotaEnabled`.
 - Query shaping: `queryStyle: "tags"` turns a free-text query into repeated
   `tag=` parameters (dev.to); `onTimeout` retries a timed-out query once with a
   shorter prefix (Europe PMC).

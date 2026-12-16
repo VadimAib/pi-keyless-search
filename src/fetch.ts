@@ -125,6 +125,44 @@ function mediaType(contentType: string): string {
 	return contentType.split(';')[0].trim().toLowerCase();
 }
 
+/**
+ * Content types that are certainly binary, so the body can be refused from the
+ * headers alone. `application/octet-stream` is deliberately absent: its magic
+ * bytes may say PDF or text, and `classify` must see them.
+ */
+const BINARY_TYPES = new Set([
+	'application/zip',
+	'application/gzip',
+	'application/x-gzip',
+	'application/x-tar',
+	'application/x-7z-compressed',
+	'application/x-rar-compressed',
+	'application/vnd.rar',
+	'application/x-bzip2',
+	'application/x-xz',
+	'application/zstd',
+	'application/wasm',
+	'application/msword',
+	'application/vnd.ms-excel',
+	'application/vnd.ms-powerpoint',
+	'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+	'application/vnd.oasis.opendocument.text',
+	'application/vnd.oasis.opendocument.spreadsheet',
+	'application/vnd.oasis.opendocument.presentation',
+]);
+
+function clearlyBinary(type: string): boolean {
+	return (
+		type.startsWith('image/') ||
+		type.startsWith('audio/') ||
+		type.startsWith('video/') ||
+		type.startsWith('font/') ||
+		BINARY_TYPES.has(type)
+	);
+}
+
 /** Decide how to read the body. The magic bytes win over a wrong header. */
 function classify(contentType: string, bytes: Buffer): Page['kind'] | 'binary' {
 	if (bytes.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
@@ -176,6 +214,13 @@ export async function fetchPage(
 		allowPrivate: options.allowPrivate ? url.hostname : false,
 		guardUrl: (hop) => {
 			if (!options.allowPrivate || hop.hostname !== url.hostname) assertPublicUrl(hop.href);
+		},
+		// Refuse a certainly-binary body from the headers, before it is downloaded.
+		onHeaders: (headers) => {
+			const type = mediaType(String(headers['content-type'] ?? ''));
+			if (clearlyBinary(type)) {
+				throw new Error(`cannot read ${type} as text; web_fetch handles HTML, text, JSON and PDF`);
+			}
 		},
 	});
 

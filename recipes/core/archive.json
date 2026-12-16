@@ -9,7 +9,5 @@
 	"fields": {
 		"title": {"path": "title", "required": true},
 		"url": {"path": "identifier", "required": true}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

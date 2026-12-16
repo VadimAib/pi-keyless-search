@@ -9,7 +9,5 @@
 		"title": {"path": "title"},
 		"url": {"path": "key"},
 		"snippet": {"path": "author_name/0"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

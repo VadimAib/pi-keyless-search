@@ -73,6 +73,11 @@ export type HttpOptions = {
 	allowPrivate?: boolean | string;
 	/** Called with every URL in the redirect chain before it is requested. */
 	guardUrl?: (url: URL) => void;
+	/**
+	 * Called with the response headers of a 2xx hop before the body is read.
+	 * Throw to refuse the body (e.g. a binary content type) without downloading it.
+	 */
+	onHeaders?: (headers: IncomingHttpHeaders, url: string) => void;
 	/** Cap on the response body, in bytes. Default 5 MB. */
 	maxBytes?: number;
 };
@@ -183,6 +188,7 @@ function requestOnce(
 		signal?: AbortSignal;
 		allowPrivate: boolean | string;
 		maxBytes: number;
+		onHeaders?: (headers: IncomingHttpHeaders, url: string) => void;
 	},
 ): Promise<Hop> {
 	return new Promise((resolve, reject) => {
@@ -203,6 +209,16 @@ function requestOnce(
 			const headers = response.headers;
 			const location =
 				typeof headers.location === 'string' ? headers.location : undefined;
+			// A caller can refuse the body from the headers alone, before a byte is read.
+			if (status >= 200 && status < 300 && init.onHeaders) {
+				try {
+					init.onHeaders(headers, target.href);
+				} catch (error) {
+					response.destroy();
+					reject(error);
+					return;
+				}
+			}
 			// A redirect or an error body is never used: drain it, do not buffer it.
 			if (status < 200 || status >= 300) {
 				response.on('end', () => resolve({status, headers, bytes: Buffer.alloc(0), location}));
@@ -323,6 +339,7 @@ export async function httpGet(rawUrl: string, options: HttpOptions = {}): Promis
 			signal: options.signal,
 			allowPrivate,
 			maxBytes,
+			onHeaders: options.onHeaders,
 		});
 
 		if (REDIRECT.has(result.status) && result.location) {

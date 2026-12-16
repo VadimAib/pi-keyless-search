@@ -10,7 +10,5 @@
 		"title": {"path": "repo_name"},
 		"url": {"path": "repo_name"},
 		"snippet": {"path": "short_description"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

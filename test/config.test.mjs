@@ -34,6 +34,7 @@ test('defaults apply when no config file exists', () => {
 		assert.equal(config.cacheMax, 100);
 		assert.equal(config.pdfMaxPages, 20);
 		assert.equal(config.quotaEnabled, true);
+		assert.equal(config.cooldownEnabled, true);
 		assert.equal(config.quotaFile, undefined);
 		assert.equal(config.quota, undefined);
 		assert.equal(config.minIntervalMs, undefined);
@@ -42,7 +43,7 @@ test('defaults apply when no config file exists', () => {
 
 test('a config file overrides the defaults', () => {
 	withConfigJson(
-		JSON.stringify({limit: 5, category: 'academic', recipes: ['/abs/r'], disabled: ['mwmbl'], mode: 'first', cacheTtlMs: 60_000, cacheMax: 7, engines: ['zenodo'], pdfMaxPages: 5, quotaEnabled: false, quotaFile: 'd:\\q.json', quota: {mwmbl: {limit: 10, window: 'day'}}, minIntervalMs: {mwmbl: 2000}}),
+		JSON.stringify({limit: 5, category: 'academic', recipes: ['/abs/r'], disabled: ['mwmbl'], mode: 'first', cacheTtlMs: 60_000, cacheMax: 7, engines: ['zenodo'], pdfMaxPages: 5, quotaEnabled: false, cooldownEnabled: false, quotaFile: 'd:\\q.json', quota: {mwmbl: {limit: 10, window: 'day'}}, minIntervalMs: {mwmbl: 2000}}),
 		() => {
 			const config = loadConfig();
 			assert.equal(config.limit, 5);
@@ -55,6 +56,7 @@ test('a config file overrides the defaults', () => {
 			assert.deepEqual(config.engines, ['zenodo']);
 			assert.equal(config.pdfMaxPages, 5);
 			assert.equal(config.quotaEnabled, false);
+			assert.equal(config.cooldownEnabled, false);
 			assert.equal(config.quotaFile, 'd:\\q.json');
 			assert.deepEqual(config.quota, {mwmbl: {limit: 10, window: 'day'}});
 			assert.deepEqual(config.minIntervalMs, {mwmbl: 2000});

@@ -25,6 +25,8 @@ export type Config = {
 	pdfMaxPages: number;
 	/** Read and reserve persisted per-engine quotas. Default true. */
 	quotaEnabled: boolean;
+	/** Persist a `Retry-After` park across restarts, even when quotas are off. Default true. */
+	cooldownEnabled: boolean;
 	/** Quota store file; default `%LOCALAPPDATA%` or `~/.cache` (see `quotaPath`). */
 	quotaFile?: string;
 	/** Per-engine quota overrides by recipe name. */
@@ -43,6 +45,7 @@ export const DEFAULTS: Config = {
 	cacheMax: 100,
 	pdfMaxPages: 20,
 	quotaEnabled: true,
+	cooldownEnabled: true,
 };
 
 /**
@@ -99,6 +102,8 @@ export function loadConfig(): Config {
 		cacheMax: pick('cacheMax', DEFAULTS.cacheMax),
 		pdfMaxPages: pick('pdfMaxPages', DEFAULTS.pdfMaxPages),
 		quotaEnabled: typeof file.quotaEnabled === 'boolean' ? file.quotaEnabled : DEFAULTS.quotaEnabled,
+		cooldownEnabled:
+			typeof file.cooldownEnabled === 'boolean' ? file.cooldownEnabled : DEFAULTS.cooldownEnabled,
 		quotaFile: pick('quotaFile', undefined),
 		quota: pick('quota', undefined),
 		minIntervalMs: pick('minIntervalMs', undefined),

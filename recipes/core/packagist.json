@@ -9,7 +9,5 @@
 		"title": {"path": "name"},
 		"url": {"path": "url"},
 		"snippet": {"path": "description"}
-	},
-	"limit": 10,
-	"timeoutMs": 15000
+	}
 }

@@ -108,7 +108,7 @@ devto, internet archive (`archive`), gitlab, huggingface, nuget, packagist,
 rubygems, dockerhub.
 
 Europe PMC is opt-in because it is slow on multi-word queries: it gets 15 s,
-then one retry with a shorter query at 20 s (see `onTimeout` below). Name it
+then one retry with a shorter query at 10 s (see `onTimeout` below). Name it
 explicitly for a deep academic search; the default `academic` chain is Crossref
 plus CyberLeninka.
 
@@ -135,6 +135,7 @@ Options live in `~/.config/pi-websearch/config.json` (override the path with
   "quotaFile": "./quota.json",
   "quota": {"mwmbl": {"limit": 1000, "window": "month"}},
   "quotaEnabled": true,
+  "cooldownEnabled": true,
   "minIntervalMs": {"mwmbl": 2000}
 }
 ```
@@ -171,6 +172,9 @@ Drop a JSON recipe in a directory named by `config.recipes`, or in
 }
 ```
 
+`limit` and `timeoutMs` are optional: the defaults are 10 results and 15 s, so
+a recipe only needs them when it differs from the default.
+
 `kind: "html"` instead of `"json"` uses CSS selectors: `item` names one result,
 `fields` use `selector` (and optionally `attr`, e.g. `href`), and optional
 `ready` / `empty` / `blocked` selectors mark rendered, no-results, and
@@ -205,11 +209,11 @@ space 404s, so `linear b` becomes `tag=linear&tag=b`. It stays off by default.
 
 ### Timeout fallback (`onTimeout`)
 
-`"onTimeout": {"words": 2, "timeoutMs": 20000}` retries a timed-out query
+`"onTimeout": {"words": 2, "timeoutMs": 10000}` retries a timed-out query
 once with a shorter prefix — at most `words` words, and always fewer than the
 original — under a fresh budget. A one-word query has no shorter prefix and is
 not retried. Europe PMC uses it: a long query that times out at 15 s is retried
-with a shorter query at 20 s, so a slow engine cannot hold a fan-out slot for
+with a shorter query at 10 s, so a slow engine cannot hold a fan-out slot for
 the whole call.
 
 ### Persisted quotas
@@ -229,7 +233,9 @@ The same file records a cooldown: a blocked answer that carries `Retry-After`
 or `X-RateLimit-Reset` parks the engine for that long, and the park survives a
 restart — the next process fails fast with `rate limited` instead of re-hitting
 the engine. Expired parks are pruned on the next write. `quotaEnabled: false`
-turns both the counter and the persisted park off.
+turns the counter off; the persisted park is controlled separately by
+`cooldownEnabled` (default `true`), so a park still survives a restart when
+quotas are off. Set both to `false` to leave the state file untouched.
 
 ### URL from item fields (`urlTemplate`)
 
@@ -276,6 +282,7 @@ npm run smoke          # live check against the real engines, needs network
 node scripts/smoke.mjs --engines devto   # one engine, one query
 node scripts/smoke.mjs --engines devto,zenodo --query "linear b"
 node scripts/probe.mjs # one request per recipe: re-verify docs/engines.md rows
+node scripts/probe.mjs --engines devto   # one engine, one request
 npm run typecheck
 ```
 
