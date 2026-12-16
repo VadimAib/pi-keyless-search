@@ -168,11 +168,11 @@ JSON with the readme), `api.stackexchange.com/2.3/questions/11227809?filter=with
   `limit`. Before 2026-12-16 the size was hardcoded (`rows=10`, `per_page=10`, …)
   in 13 recipes, so `limit: 20` returned 10 results; measured after the change,
   `hn` with `limit: 20` returns 20.
-- Egress: no proxy/Tor support, and none planned (decision 2026-12-16). Tor
-  would break the per-IP quotas the engines rely on (Mwmbl 1000/month is per IP,
-  shared by every Tor exit user) and Node has no built-in proxy for
-  `http.request`, so it would mean a new dependency plus a rewrite of the HTTP
-  layer. Revisit only if anonymity becomes a requirement.
+- Egress: no proxy/Tor support, and none planned (decision 2026-12-16,
+  reaffirmed 2026-12-17). Tor would break the per-IP quotas the engines rely on
+  (Mwmbl 1000/month is per IP, shared by every Tor exit user) and Node has no
+  built-in proxy for `http.request`, so it would mean a new dependency plus a
+  rewrite of the HTTP layer. Revisit only if anonymity becomes a requirement.
 - CyberLeninka needs the **full Chrome header set** (`sec-fetch-*`, `sec-ch-ua`): a bare
   Chrome UA gets 403, no UA gets 200, the full set gets 200.
 - PubMed is two-step (`esearch` → `esummary`); the runner is one-step, so Europe PMC
