@@ -548,6 +548,43 @@ function pdf(content, {flate = false} = {}) {
 	);
 }
 
+test('embedded __NEXT_DATA__ supplies the title when <title> is missing', async () => {
+	const html = '<html><head></head><body>' +
+		'<script id="__NEXT_DATA__" type="application/json">' +
+		'{"props":{"pageProps":{"title":"Next.js Page Title","description":"A Next.js page"}}}</script>' +
+		'<p>Body text</p></body></html>';
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		const page = await fetchPage(`${server.base}/page.html`, {allowPrivate: true});
+		assert.equal(page.title, 'Next.js Page Title');
+		assert.match(page.text, /A Next\.js page/);
+		assert.match(page.text, /Body text/);
+	});
+});
+
+test('Open Graph meta supplies title and description', async () => {
+	const html = '<html><head>' +
+		'<meta property="og:title" content="OG Title">' +
+		'<meta property="og:description" content="OG description here">' +
+		'</head><body><p>Body</p></body></html>';
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		const page = await fetchPage(`${server.base}/page.html`, {allowPrivate: true});
+		assert.equal(page.title, 'OG Title');
+		assert.match(page.text, /OG description here/);
+	});
+});
+
+test('application/ld+json supplies headline and description', async () => {
+	const html = '<html><head></head><body>' +
+		'<script type="application/ld+json">' +
+		'{"@type":"Article","headline":"LD Headline","description":"LD description"}</script>' +
+		'<p>Body</p></body></html>';
+	await withServer({routes: {'/page.html': {body: html}}}, async (server) => {
+		const page = await fetchPage(`${server.base}/page.html`, {allowPrivate: true});
+		assert.equal(page.title, 'LD Headline');
+		assert.match(page.text, /LD description/);
+	});
+});
+
 test('a 403 names the bot protection and suggests an API, not a retry', async () => {
 	await withServer(
 		{routes: {'/blocked': {status: 403, body: '<html>Just a moment...</html>'}}},

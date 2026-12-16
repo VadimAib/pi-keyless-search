@@ -160,6 +160,69 @@ function classify(contentType: string, bytes: Buffer): Page['kind'] | 'binary' {
 	return 'binary';
 }
 
+/**
+ * Extract embedded page data from HTML: `window.__NEXT_DATA__`,
+ * `<script type="application/ld+json">`, and Open Graph / Twitter meta tags.
+ * Returns a title and/or description when the page embeds them but the
+ * `<title>` tag is missing or empty — typical of JS-rendered sites (Next.js,
+ * React, etc.). No new dependencies: plain regex + `JSON.parse` over the
+ * already-downloaded HTML.
+ */
+function extractEmbedded(html: string): {title?: string; description?: string} {
+	const out: {title?: string; description?: string} = {};
+
+	// window.__NEXT_DATA__ — Next.js / React embedded state.
+	const nextMatch =
+		/<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
+	if (nextMatch) {
+		try {
+			const data = JSON.parse(nextMatch[1]);
+			const page = data?.props?.pageProps ?? data?.props ?? data;
+			if (!out.title && page?.title) out.title = String(page.title);
+			if (!out.description && (page?.description || page?.excerpt || page?.metaDescription)) {
+				out.description = String(page.description ?? page.excerpt ?? page.metaDescription);
+			}
+		} catch {
+			// Invalid JSON: ignore.
+		}
+	}
+
+	// <script type="application/ld+json"> — JSON-LD, e.g. Article, Product.
+	for (const m of html.matchAll(
+		/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+	)) {
+		try {
+			const data = JSON.parse(m[1]);
+			const items = Array.isArray(data) ? data : [data];
+			for (const item of items) {
+				if (!out.title && (item?.headline || item?.title || item?.name)) {
+					out.title = String(item.headline ?? item.title ?? item.name);
+				}
+				if (!out.description && item?.description) {
+					out.description = String(item.description);
+				}
+				if (out.title && out.description) break;
+			}
+		} catch {
+			// Invalid JSON: ignore.
+		}
+		if (out.title && out.description) break;
+	}
+
+	// Open Graph and Twitter meta tags.
+	for (const m of html.matchAll(
+		/<meta[^>]+?property=["'](?:og:|twitter:)(title|description|site_name)["'][^>]+?content=["']([^"']*)["'][^>]*>/gi,
+	)) {
+		const key = m[1].toLowerCase();
+		const value = m[2];
+		if (key === 'title' && !out.title) out.title = value;
+		else if (key === 'description' && !out.description) out.description = value;
+		if (out.title && out.description) break;
+	}
+
+	return out;
+}
+
 /** A readable title for a body that has none of its own. */
 function titleFromUrl(url: URL): string {
 	const last = url.pathname.split('/').filter(Boolean).pop();
@@ -345,9 +408,22 @@ export async function fetchPage(
 	let title: string;
 	let text: string;
 	if (kind === 'html') {
-		const parsed = await htmlToMarkdown(decodeHtml(result.bytes, result.contentType), result.url);
+		const html = decodeHtml(result.bytes, result.contentType);
+		const parsed = await htmlToMarkdown(html, result.url);
 		title = parsed.title;
 		text = parsed.text;
+		// JS-сайты часто оставляют <title> пустым, но’embедят заголовок и
+		// описание в __NEXT_DATA__, JSON-LD или Open Graph meta. Берём их,
+		// если свой заголовок не нашёлся.
+		if (!title || title === result.url) {
+			const embedded = extractEmbedded(html);
+			if (embedded.title) title = embedded.title;
+			if (embedded.description && text && !text.includes(embedded.description)) {
+				text = `${embedded.description}\n\n${text}`.trim();
+			} else if (embedded.description && !text) {
+				text = embedded.description;
+			}
+		}
 	} else if (kind === 'pdf') {
 		title = titleFromUrl(new URL(result.url));
 		text = await pdfToText(result.bytes, {maxPages: options.pdfMaxPages});
