@@ -174,16 +174,17 @@ function titleFromUrl(url: URL): string {
 }
 
 /**
- * Known Cloudflare-protected hosts and their public API / feed mirrors.
- * When a page returns 403, these alternatives are tried before giving up.
- * Each entry maps a blocked host to a function that builds alternative URLs
- * from the blocked URL. An empty list means "no known alternative".
+ * Hosts behind bot protection or other access barriers, and their public API /
+ * feed mirrors. When a page cannot be fetched directly, these alternatives are
+ * tried before giving up. Each entry maps a host to a function that builds
+ * alternative URLs from the blocked URL. An empty list means "no known
+ * alternative" — the host is still listed so the error can name it.
  *
  * Kept declarative so an operator can extend the map without touching the
  * HTTP layer. Measured working (200): registry.npmjs.org for npm,
  * api.stackexchange.com for Stack Overflow, medium.com/feed for Medium.
  */
-const CLOUDFLARE_ALTERNATES: Record<string, (url: URL) => string[]> = {
+const BOT_PROTECTION_ALTERNATES: Record<string, (url: URL) => string[]> = {
 	'www.npmjs.com': (url) => {
 		const m = /^\/package\/([^/?#]+)$/.exec(url.pathname);
 		if (!m) return [];
@@ -199,12 +200,38 @@ const CLOUDFLARE_ALTERNATES: Record<string, (url: URL) => string[]> = {
 		if (!m) return [];
 		return [`https://medium.com/feed/@${m[1]}`];
 	},
+	// CSDN: статьи за антибот-защитой, публичного keyless API для произвольной
+	// статьи нет. Пустой список — явно фиксирует, что альтернативы не connues.
+	'blog.csdn.net': () => [],
+	// Zhihu: ответы требуют JS или авторизации, keyless API нет.
+	'zhihu.com': () => [],
+	// Juejin: статьи требуют JS и специальных заголовков, keyless API нет.
+	'juejin.cn': () => [],
+	// aerith.net: истёкший сертификат, TLS-соединение отказывается.
+	'aerith.net': () => [],
+	// ysinc.co.jp: соединение сбрасывается (ECONNRESET), сетевая проблема.
+	'ysinc.co.jp': () => [],
 };
 
 /** Alternatives for a blocked URL, or an empty list when none are known. */
 export function alternateUrlsFor(url: URL): string[] {
-	const build = CLOUDFLARE_ALTERNATES[url.hostname];
+	const build = BOT_PROTECTION_ALTERNATES[url.hostname];
 	return build ? build(url) : [];
+}
+
+/** True when the error looks like bot protection or a temporary access
+ * barrier, so a known API / mirror alternative is worth trying before giving
+ * up. Covers 403/429/202 (blocked), Cloudflare 521 (origin unreachable), and
+ * certificate / connection failures (expired cert, ECONNRESET). */
+function isAccessBarrier(error: unknown): boolean {
+	if (!(error instanceof HttpError)) return false;
+	if (error.kind === 'blocked') return true;
+	if (error.status === 521) return true;
+	const message = error.message;
+	return (
+		/CERT|certificate|expired/i.test(message) ||
+		/ECONNRESET|connection.*(refused|reset|timed out)|ETIMEDOUT/i.test(message)
+	);
 }
 
 /** Fetch a page and return its readable text, with a size cap and an SSRF guard.
@@ -256,9 +283,14 @@ export async function fetchPage(
 			},
 		});
 	} catch (error) {
-		// A 403 from a bot-protection edge is not a broken URL: try the site's
-		// own API or a public mirror before giving up. A plain retry cannot help.
-		if (error instanceof HttpError && error.status === 403) {
+		// A bot-protection or access-barrier answer is not a broken URL: try
+		// the site's own API or a public mirror before giving up. A plain retry
+		// cannot help. Covers 403/429/202 (blocked), Cloudflare 521
+		// (origin unreachable), and certificate / connection failures.
+		if (isAccessBarrier(error)) {
+			// isAccessBarrier narrowed `error` to HttpError inside itself, but
+			// TypeScript does not carry that narrowing here: assert it again.
+			const httpError = error as HttpError;
 			let lastError: Error | undefined;
 			for (const alt of alternates) {
 				const altHost = new URL(alt).hostname;
@@ -288,9 +320,10 @@ export async function fetchPage(
 			}
 			if (result === undefined) {
 				const list = alternates.join(', ') || 'none configured';
+				const status = httpError.status ?? 'access barrier';
 				throw new Error(
-					`${url.hostname} refused the request (HTTP 403): the site blocks non-browser clients. ` +
-						`Tried alternatives: ${list}. ` +
+					`${url.hostname} refused the request (HTTP ${status}): the site blocks non-browser clients ` +
+						`or is otherwise unreachable. Tried alternatives: ${list}. ` +
 						'Try the site\'s own API or a mirror (e.g. registry.npmjs.org for npm, ' +
 						'api.stackexchange.com for Stack Overflow), or another source',
 				);

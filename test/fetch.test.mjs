@@ -406,6 +406,51 @@ test('alternateUrlsFor is empty for unknown hosts and non-matching paths', () =>
 	assert.deepEqual(alternateUrlsFor(new URL('https://stackoverflow.com/about')), []);
 });
 
+test('alternateUrlsFor lists bot-protected hosts even without alternatives', () => {
+	assert.deepEqual(alternateUrlsFor(new URL('https://blog.csdn.net/abc/post')), []);
+	assert.deepEqual(alternateUrlsFor(new URL('https://zhihu.com/question/123')), []);
+	assert.deepEqual(alternateUrlsFor(new URL('https://juejin.cn/post/123')), []);
+	assert.deepEqual(alternateUrlsFor(new URL('https://aerith.net/page')), []);
+	assert.deepEqual(alternateUrlsFor(new URL('https://ysinc.co.jp/article')), []);
+});
+
+test('a 521 falls back to a configured mirror instead of failing', async () => {
+	const originDown = Buffer.from('521 - Web server is down', 'utf8');
+	const mirror = JSON.stringify({name: 'cheerio', readme: '# Cheerio'});
+	await withServer(
+		{
+			routes: {
+				'/package/cheerio': {status: 521, body: originDown},
+				'/cheerio': {body: mirror, headers: {'content-type': 'application/json'}},
+			},
+		},
+		async (server) => {
+			const page = await fetchPage(`${server.base}/package/cheerio`, {
+				allowPrivate: true,
+				alternateUrls: () => [`${server.base}/cheerio`],
+			});
+			assert.equal(page.kind, 'text');
+			assert.match(page.text, /cheerio/);
+			assert.equal(server.requests.length, 2, 'the mirror was requested after the 521');
+		},
+	);
+});
+
+test('an access barrier on an unknown host names bot protection and no alternatives', async () => {
+	const originDown = Buffer.from('521 - Web server is down', 'utf8');
+	await withServer(
+		{routes: {'/page': {status: 521, body: originDown}}},
+		async (server) => {
+			await assert.rejects(
+				fetchPage(`${server.base}/page`, {allowPrivate: true}),
+				(error) =>
+					/refused the request \(HTTP 521\)/.test(error.message) &&
+					/Tried alternatives: none configured/.test(error.message),
+			);
+		},
+	);
+});
+
 test('a 403 falls back to a configured mirror instead of failing', async () => {
 	const blocked = readFileSync(new URL('./fixtures/cloudflare-403.html', import.meta.url));
 	const mirror = JSON.stringify({name: 'cheerio', readme: '# Cheerio'});

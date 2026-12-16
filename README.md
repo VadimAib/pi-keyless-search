@@ -158,6 +158,11 @@ The content is usually reachable another way (all measured `200`):
 | stackoverflow.com | `api.stackexchange.com/2.3/questions/<id>?site=stackoverflow&filter=withbody` |
 | medium.com | `medium.com/feed/@<user>` (RSS) |
 | reddit.com | none found: `.json` and `old.reddit.com` are `403` too |
+| csdn.net | none found: articles sit behind anti-bot protection, no keyless API |
+| zhihu.com | none found: answers require JavaScript or authentication |
+| juejin.cn | none found: articles require JavaScript and custom headers |
+| aerith.net | none: expired TLS certificate, connection is refused |
+| ysinc.co.jp | none: connection reset (ECONNRESET) |
 
 ## Built-in engines
 
@@ -208,6 +213,25 @@ plus CyberLeninka.
 
 Which endpoints actually work changes over time; the probe table with reasons
 lives in [`docs/engines.md`](docs/engines.md).
+
+#### Chinese and Japanese documentation searches
+
+None of the built-in engines indexes Chinese- or Japanese-language technical
+articles well: queries like `软件文档 实现后` or `敏捷开发 文档` return npm
+packages or nothing at all, and sources that do cover them (CSDN for China,
+aerith.net for Japan) are behind anti-bot protection or have expired
+certificates, so `web_fetch` cannot reach them either.
+
+Workaround that works in practice:
+
+- Rephrase the query in English and use `category: "news"` or `category: "web"`:
+  `web_search(query: "software documentation after implementation")`
+- If you already know a URL, fetch it directly with `web_fetch` — but expect
+  `403`/`521`/certificate errors on CSDN, Zhihu, Juejin, aerith.net and
+  ysinc.co.jp; the tool names the barrier and the alternatives it tried.
+
+There are no keyless APIs for these sites, so no engine can be added for them
+without a key or a JavaScript renderer.
 
 ## Config
 
