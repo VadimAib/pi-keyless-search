@@ -154,7 +154,7 @@ JSON with the readme), `api.stackexchange.com/2.3/questions/11227809?filter=with
 ## Notes
 
 - Pacing: a recipe's `minIntervalMs` spaces requests to that engine (GitHub 6000,
-  Crossref 1000, Mwmbl 1000). A `429`/`403` with `Retry-After` or
+  Crossref 1000, Mwmbl 1000, Wiby 1000). A `429`/`403` with `Retry-After` or
   `X-RateLimit-Reset` parks the engine for that long; a wait over 10 s fails fast
   with a `rate limited` failure instead of hanging the call. The park is also
   written to the quota file, so it survives a restart; `cooldownEnabled: false`

@@ -93,7 +93,7 @@ GitHub 10/minute). A cache hit returns the stored answer with `cached: true`.
 
 **Pacing.** A recipe can set `minIntervalMs` to space requests to that engine;
 the pacer is session-wide and shared by concurrent searches. GitHub is paced at
-6 s (10/minute), Crossref and Mwmbl at 1 s. A blocked answer that carries
+6 s (10/minute), Crossref, Mwmbl and Wiby at 1 s. A blocked answer that carries
 `Retry-After` or `X-RateLimit-Reset` parks the engine for that long, and a wait
 longer than 10 s fails fast with a `rate limited` failure instead of hanging the
 call. Pacing regulates frequency, not a monthly quota: Mwmbl's 1000/month still
@@ -482,7 +482,8 @@ cannot be installed together: the second registration conflicts. To switch:
 3. Rename the parameter: `web_search` takes `limit`, not `max_results`.
 4. Move the config: `webveil.json` in a folder becomes `pi-websearch.json`;
    the global file moves to the path in [Config](#config). Keys are not
-   identical — this package has no proxy/egress setting and no `max_results`.
+   identical: `max_results` is `limit` here (step 3), and a proxy/egress key
+   has no meaning in this package — it has no proxy setting.
 
 What is better here: `web_fetch` returns Markdown with links and code fences
 and marks a cut page with `[truncated]`; PDFs are text-extracted; non-UTF-8
