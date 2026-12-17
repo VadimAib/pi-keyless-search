@@ -9,6 +9,7 @@
 	"results": "resultList/result",
 	"urlTemplate": "https://doi.org/{doi}",
 	"disabled": true,
+	"languages": ["en"],
 	"onTimeout": {"words": 2, "timeoutMs": 10000},
 	"fields": {
 		"title": {"path": "title"},

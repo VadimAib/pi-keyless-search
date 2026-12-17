@@ -29,6 +29,51 @@ function loadDir(dir: string): Engine[] {
 
 /** Catch a recipe that would silently send an empty or wrong query. */
 function validate(engine: Engine): void {
+	// A recipe missing one of these loads without complaint and then fails
+	// somewhere far from the file: `name` undefined crashes the chain sort,
+	// `url` undefined crashes the template fill, `fields` undefined crashes the
+	// field reader. Name the file's own problem here instead.
+	const required = (key: string, value: unknown) => {
+		if (typeof value !== 'string' || value.trim() === '') {
+			throw new Error(`"${key}" must be a non-empty string`);
+		}
+	};
+	required('name', engine.name);
+	required('category', engine.category);
+	required('url', engine.url);
+	// `Engine` is a union of two kinds, so `engine.kind` is already narrowed to
+	// `never` after an exhaustive check; read it as `unknown` to keep the
+	// runtime guard meaningful.
+	const kind = (engine as {kind?: unknown}).kind;
+	if (kind !== 'json' && kind !== 'html') {
+		throw new Error(`"kind" must be "json" or "html", got ${JSON.stringify(kind)}`);
+	}
+	if (engine.fields === null || typeof engine.fields !== 'object') {
+		throw new Error('"fields" must be an object with "title" and "url"');
+	}
+	for (const key of ['title', 'url'] as const) {
+		const field = engine.fields[key];
+		if (field === null || typeof field !== 'object') {
+			throw new Error(`"fields.${key}" must be an object`);
+		}
+	}
+	// An empty `results` means the response root is the array (dev.to, GitLab,
+	// RubyGems); an empty `item` would match nothing.
+	if (kind === 'json' && typeof (engine as {results?: unknown}).results !== 'string') {
+		throw new Error('a json recipe needs "results" ("" when the root is the array)');
+	}
+	if (kind === 'html') required('item', (engine as {item?: unknown}).item);
+	if (engine.order !== undefined && !Number.isFinite(engine.order)) {
+		throw new Error('"order" must be a number');
+	}
+	if (engine.limit !== undefined && (!Number.isInteger(engine.limit) || engine.limit < 1)) {
+		throw new Error('"limit" must be a whole number of 1 or more');
+	}
+	if (engine.languages !== undefined) {
+		if (!Array.isArray(engine.languages) || engine.languages.some((code) => typeof code !== 'string')) {
+			throw new Error('"languages" must be an array of language codes');
+		}
+	}
 	if (engine.queryStyle !== undefined && engine.queryStyle !== 'text' && engine.queryStyle !== 'tags') {
 		throw new Error(`unknown queryStyle "${engine.queryStyle}" (expected "text" or "tags")`);
 	}

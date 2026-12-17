@@ -17,11 +17,32 @@ All notable changes to this package. The format follows
   a real bug: 13 recipes hardcoded the page size, so `limit: 20` returned 10.
 - `web_fetch` names a Cloudflare-style `403` for what it is and suggests the
   site's API or a mirror, instead of a bare `HTTP 403 from <url>`.
+- `web_fetch` bot-protection fallback map extended: `blog.csdn.net`,
+  `zhihu.com`, `juejin.cn`, `aerith.net`, `ysinc.co.jp`, `habr.com`, `vc.ru`
+  and `practicum.yandex.ru` are now named as blocked hosts, with the measured
+  barrier (anti-bot, expired certificate, connection reset) and any known
+  alternative listed in the error.
 - `devto` is enabled by default: removed `"disabled": true` from
   `recipes/core/devto.json`. The `news` category now runs `hn` + `devto`.
 - `duckduckgo` added to the `web` category (enabled by default): a general
   keyless HTML engine, so `web` returns results for programming and
   documentation queries even when Mwmbl's per-IP quota is spent.
+- `web_search` `lang` parameter: keeps only the engines whose recipe declares
+  the language (`languages`), so the 32 multilingual recipes are reachable by
+  code instead of by engine name. An engine that does not declare the language
+  is not asked at all — it cannot spend a request or a quota; a category where
+  none declares it is an error that lists the languages it does declare.
+
+### Fixed
+
+- A recipe missing `name`, `category`, `kind`, `url`, `fields`, `results` or
+  `item` is refused at load, naming the file's own problem. Before, it loaded
+  silently and failed later: a missing `name` could crash the chain sort with
+  `undefined.localeCompare`, and a missing `url` crashed the template fill.
+- URL dedup kept the host but dropped the port, so `example.com:8080/page` and
+  `example.com/page` collapsed into one result. The port is part of the key now.
+- `europepmc` declares `languages: ["en"]`, so it matches `lang: "en"` like the
+  other English-only engines.
 
 ### Changed
 
@@ -35,7 +56,7 @@ All notable changes to this package. The format follows
 - Cloudflare-protected sites are accepted as out of reach: TLS impersonation
   (libcurl-impersonate, Chrome 146) gets `403` from `www.npmjs.com`,
   stackoverflow, reddit, zhihu, medium and g2 as well, so the 3.8 MB native
-  dependency would buy one site. See `docs/engines.md` for the measurements.
+  dependency would buy one site (measured 2026-12-16).
 - No proxy/egress support, and none planned: Tor would break the per-IP quotas
   the engines rely on.
 

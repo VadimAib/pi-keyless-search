@@ -47,6 +47,7 @@ producing engine named, e.g.
 | `until` | Only results published before this day (`YYYY-MM-DD`). |
 | `page` | Page number, 1-based (default 1). |
 | `sort` | `relevance` (default) or `date` (newest first, where the engine supports it). |
+| `lang` | Language code (`ru`, `ja`, `zh`, `de`, `fr`, `es`, `en`); keeps only the engines whose recipe declares it. Ignored when `engines` is set. |
 
 **Filters.** A date range, a page and a sort order are passed only to the
 engines whose recipe declares how to take them; the rest are named in
@@ -56,7 +57,13 @@ chain supports the requested filter the call is an error — drop the filter or
 name an engine that supports it. `page` is not listed there: an engine without
 paging simply answers page 1.
 
-Which engines take what (measured 2026-12-16, see `docs/engines.md`):
+**Language.** `lang` is a chain selector, not a filter: an engine that does not
+declare the language is not asked at all, so it cannot spend a request or a
+quota. When no engine in the category declares it, the call is an error that
+lists the languages the category does declare — `lang: "zh"` on `web` says so
+and points at `reference`, where `wikipedia-zh` lives.
+
+Which engines take what (measured 2026-12-16):
 
 | Filter | Engines |
 |---|---|
@@ -163,6 +170,9 @@ The content is usually reachable another way (all measured `200`):
 | juejin.cn | none found: articles require JavaScript and custom headers |
 | aerith.net | none: expired TLS certificate, connection is refused |
 | ysinc.co.jp | none: connection reset (ECONNRESET) |
+| habr.com | none found: articles sit behind anti-bot protection; the hub RSS exists but is not tied to an article URL |
+| vc.ru | none found: posts sit behind protection; the general RSS exists but is not tied to a post |
+| practicum.yandex.ru | none found: no keyless API or mirror located |
 
 ## Built-in engines
 
@@ -215,8 +225,8 @@ then one retry with a shorter query at 10 s (see `onTimeout` below). Name it
 explicitly for a deep academic search; the default `academic` chain is Crossref
 plus CyberLeninka.
 
-Which endpoints actually work changes over time; the probe table with reasons
-lives in [`docs/engines.md`](docs/engines.md).
+Which endpoints actually work changes over time; re-probe before relying on a
+row.
 
 #### Chinese and Japanese documentation searches
 
@@ -239,7 +249,7 @@ Per-language Wikipedia (`wikipedia-ru/ja/zh/de/fr/es`) and DuckDuckGo
 languages via Wikipedia and DuckDuckGo itself. Dedicated Chinese/Japanese
 sources (`baidu-baike`, `qiita-com`, `zenn-dev` and others) also ship as
 recipes but are disabled pending live verification — name them with
-`engines: [...]` after a successful `node scripts/probe.mjs --engines <name>`.
+`engines: [...]` after a successful live probe.
 For the sites below (CSDN, Zhihu, Juejin, aerith.net, ysinc.co.jp) there are
 no keyless APIs, so no engine can be added for them without a key or a
 JavaScript renderer.
@@ -307,6 +317,7 @@ Drop a JSON recipe in a directory named by `config.recipes`, or in
   "timeoutMs": 15000,
   "order": 50,
   "minIntervalMs": 1000,
+  "languages": ["en"],
   "paging": {},
   "dateFilter": {
     "since": { "param": "from", "value": "{value}" },
@@ -320,6 +331,12 @@ Drop a JSON recipe in a directory named by `config.recipes`, or in
 a recipe only needs them when it differs from the default. `limit` is also the
 cap on the page size the engine is asked for: a call with a larger `limit` is
 cut to it, so set it to the API's own maximum (GitHub and StackExchange 100).
+
+`languages` is the ISO 639-1 list the engine's index covers (`["ru", "en"]`).
+It drives two things: the `lang` parameter keeps only engines that declare the
+requested code, and an empty answer in a script no engine declares gets a hint.
+Leave it out when the coverage is unknown — the engine then never matches a
+`lang` filter.
 
 ### Placeholders
 
@@ -496,34 +513,19 @@ quota file and drops the session caches; the next search starts from zero.
 
 ## Development
 
+`src/` is the extension and `recipes/core/` the built-in engines. The published
+package ships `src/`, `recipes/`, `README.md`, `CHANGELOG.md` and `LICENSE`: pi
+loads the TypeScript entry point directly, so `dist/` is a build artifact and is
+not published.
+
 ```bash
 npm install
 npm run build          # tsc -> dist
-npm test               # offline fixture tests, no network
-npm run smoke          # live check against the real engines, needs network
-node scripts/smoke.mjs --engines devto   # one engine, one query
-node scripts/smoke.mjs --engines devto,zenodo --query "linear b"
-node scripts/probe.mjs # one request per recipe: re-verify docs/engines.md rows
-node scripts/probe.mjs --engines devto   # one engine, one request
 npm run typecheck
 ```
 
-The published package ships `src/`, `recipes/`, `README.md`, `CHANGELOG.md` and
-`LICENSE`: pi loads the TypeScript entry point directly, so `dist/` is a build
-artifact and is not published. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
-workflow and [SECURITY.md](SECURITY.md) for reporting a vulnerability.
-
-The offline suite (`test/`) runs every engine and fetch path against a local
-fixture server, so it is deterministic and CI-safe. `npm run smoke` is the live
-check and is not part of the per-push CI: a scheduled workflow
-(`.github/workflows/smoke.yml`, nightly) runs `node scripts/smoke.mjs --check`
-and fails when an enabled category answers with zero results. Explicit engine
-cases — `--engines devto`, and the opt-in engines in the default set — are
-informational and never fail `--check`. A known, down
-case is listed in `scripts/smoke-known-failures.json` with an expiry date
-(`case`, `until`, `reason`); the entry is ignored once expired, so the case is
-re-checked automatically. `PI_KEYLESS_SEARCH_SMOKE_KNOWN_FAILURES` points the list
-elsewhere (used by the offline test of the `--check` path).
+The offline test suite, the live smoke/probe scripts and the engine measurement
+log are maintainer tooling and are not part of this repository.
 
 ## Migrating from pi-webveil
 
@@ -552,3 +554,7 @@ proxy/egress setting.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+Last updated: 2026-12-17, v0.2.1.

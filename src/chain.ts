@@ -27,6 +27,12 @@ export type SearchOptions = {
 	pacing?: Record<string, number>;
 	/** A date range, a page, a sort order; see `readFilters`. */
 	filters?: Filters;
+	/**
+	 * ISO 639-1 code (`ru`, `ja`, `zh`); keeps only engines that declare it in
+	 * `languages`. Ignored when `engines` is set: an explicit list is the
+	 * caller's own selection, and dropping a named engine would be a surprise.
+	 */
+	lang?: string;
 };
 
 /** How many fan-out engines may be in flight at once. */
@@ -282,11 +288,12 @@ function mergeRoundRobin(
 }
 
 /** Lowercased scheme and host, no fragment, no trailing slash. Path and query
- * keep their case: they can be case-sensitive. */
+ * keep their case: they can be case-sensitive. The port is part of the host:
+ * `example.com:8080` and `example.com` are different origins. */
 function normalizeUrl(raw: string): string {
 	try {
 		const url = new URL(raw);
-		return `${url.protocol}//${url.hostname}${url.pathname.replace(/\/$/, '')}${url.search}`;
+		return `${url.protocol}//${url.host}${url.pathname.replace(/\/$/, '')}${url.search}`;
 	} catch {
 		return raw;
 	}
@@ -299,7 +306,7 @@ export async function search(
 ): Promise<SearchResponse> {
 	const requested = options.limit ?? 10;
 	const limit = Number.isFinite(requested) ? Math.max(1, Math.trunc(requested)) : 10;
-	const {chain, unknown} = pickChain(engines, options);
+	let {chain, unknown} = pickChain(engines, options);
 
 	if (chain.length === 0) {
 		throw new Error(
@@ -307,6 +314,26 @@ export async function search(
 				? `no such engine: ${options.engines.join(', ')}`
 				: `no engines in category "${options.category}"`,
 		);
+	}
+
+	// A language is a chain selector, not a per-engine filter: an engine that
+	// does not declare the language is not asked at all, rather than asked and
+	// reported in filtersIgnored.
+	const lang = options.lang?.toLowerCase();
+	if (lang !== undefined && !/^[a-z]{2,3}$/.test(lang)) {
+		throw new Error(`lang must be a two- or three-letter code, got ${JSON.stringify(options.lang)}`);
+	}
+	if (lang && !options.engines?.length) {
+		chain = chain.filter((engine) => engine.languages?.includes(lang));
+		if (chain.length === 0) {
+			const declared = new Set<string>();
+			for (const engine of pickChain(engines, options).chain) {
+				for (const code of engine.languages ?? []) declared.add(code);
+			}
+			throw new Error(
+				`no engine in ${options.category ? `category "${options.category}"` : 'the chain'} declares language "${lang}"; declared: ${[...declared].sort().join(', ') || 'none'}`,
+			);
+		}
 	}
 
 	const filters = options.filters ?? {};

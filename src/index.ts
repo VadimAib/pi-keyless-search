@@ -98,6 +98,11 @@ const SEARCH_PARAMETERS = {
 			enum: ['relevance', 'date'],
 			description: '"relevance" (default) or "date" (newest first, where the engine supports it)',
 		},
+		lang: {
+			type: 'string',
+			description:
+				'Language code (ISO 639-1: ru, ja, zh, de, fr, es, en); keeps only engines that declare it. Ignored when engines is set',
+		},
 	},
 	required: ['query'],
 } as const;
@@ -264,6 +269,7 @@ export default function (pi: ExtensionAPI) {
 				const limit = typeof params.limit === 'number' ? params.limit : config.limit;
 				const mode =
 					params.mode === 'all' || params.mode === 'first' ? params.mode : config.mode;
+				const lang = typeof params.lang === 'string' ? params.lang : config.lang;
 				const filters = readFilters({
 					since: params.since,
 					until: params.until,
@@ -275,7 +281,7 @@ export default function (pi: ExtensionAPI) {
 				const chainEngines = engines
 					? allEngines.filter((e) => engines.includes(e.name))
 					: allEngines.filter((e) => !e.disabled && e.category === category);
-				const cacheKey = SearchCache.key(query, category, engines, limit, mode, filters);
+				const cacheKey = SearchCache.key(query, category, engines, limit, mode, filters, lang);
 				const cached = cacheFor(config).get(cacheKey);
 				if (cached) {
 					return text(
@@ -304,6 +310,7 @@ export default function (pi: ExtensionAPI) {
 					}),
 					pacing: config.minIntervalMs,
 					filters,
+					lang,
 				});
 				cacheFor(config).set(cacheKey, response);
 				return text(

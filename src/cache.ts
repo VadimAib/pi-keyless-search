@@ -66,6 +66,7 @@ export class SearchCache {
 		limit: number,
 		mode: string | undefined,
 		filters: {since?: string; until?: string; page?: number; sort?: string} = {},
+		lang?: string,
 	): string {
 		return JSON.stringify([
 			query,
@@ -77,6 +78,7 @@ export class SearchCache {
 			filters.until ?? '',
 			filters.page ?? 1,
 			filters.sort ?? 'relevance',
+			lang ?? '',
 		]);
 	}
 

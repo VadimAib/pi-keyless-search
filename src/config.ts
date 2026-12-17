@@ -35,6 +35,8 @@ export type Config = {
 	quota?: Record<string, {limit: number; window: 'day' | 'month'}>;
 	/** Per-engine minIntervalMs overrides by recipe name; win over the recipe field. */
 	minIntervalMs?: Record<string, number>;
+	/** Default language filter (ISO 639-1); keeps only engines that declare it. */
+	lang?: string;
 };
 
 export const DEFAULTS: Config = {
@@ -135,5 +137,6 @@ export function loadConfig(options: {cwd?: string} = {}): Config {
 		quotaFile: pick('quotaFile', undefined),
 		quota: pick('quota', undefined),
 		minIntervalMs: pick('minIntervalMs', undefined),
+		lang: pick('lang', undefined),
 	};
 }
