@@ -250,14 +250,39 @@ const CYRILLIC_SCRIPT = /[\u0400-\u04ff]/;
 /**
  * A user-facing hint appended to an empty answer: when the query's script
  * matches no language the engines in the chain declare, say so and suggest a
- * way forward. `chain` is the set of engines the search actually ran.
+ * way forward. `chain` is the set of engines the search actually ran;
+ * `allEngines` is every enabled engine, used to check whether a language is
+ * supported at all (even if not in the default chain).
  */
-function languageHint(query: string, chain: Engine[]): string | undefined {
+function languageHint(query: string, chain: Engine[], allEngines: Engine[]): string | undefined {
 	if (CJK_SCRIPT.test(query)) {
 		const supported = new Set<string>();
-		for (const engine of chain) for (const code of (engine.languages ?? [])) supported.add(code);
-		if (supported.has('zh') || supported.has('ja') || supported.has('ko')) return undefined;
-		return '\n\nHint: your query is in Chinese, Japanese or Korean. The built-in keyless engines index few Asian technical articles — pass lang: "zh" or lang: "ja" to reach the language-specific engines, or rephrase in English.';
+		for (const engine of allEngines) for (const code of (engine.languages ?? [])) supported.add(code);
+
+		const hasKana = /[\u3040-\u30ff]/.test(query); // hiragana or katakana → Japanese
+		const hasHangul = /[\uac00-\ud7af]/.test(query);
+		const hasIdeographs = /[\u3400-\u4dbf\u4e00-\u9fff]/.test(query);
+
+		// Japanese mixes kana with kanji (shared with Chinese), so kana wins.
+		if (hasKana && supported.has('ja')) {
+			const chainCodes = new Set<string>();
+			for (const engine of chain) for (const code of (engine.languages ?? [])) chainCodes.add(code);
+			if (chainCodes.has('ja')) return undefined;
+			return '\n\nHint: your query is in Japanese. Pass lang: "ja" to reach the Japanese engines (duckduckgo-ja, wikipedia-ja, qiita-com).';
+		}
+		if (hasHangul && supported.has('ko')) {
+			const chainCodes = new Set<string>();
+			for (const engine of chain) for (const code of (engine.languages ?? [])) chainCodes.add(code);
+			if (chainCodes.has('ko')) return undefined;
+			return '\n\nHint: your query is in Korean. Pass lang: "ko" to reach the Korean engines (duckduckgo-ko, wikipedia-ko).';
+		}
+		if (hasIdeographs && supported.has('zh')) {
+			const chainCodes = new Set<string>();
+			for (const engine of chain) for (const code of (engine.languages ?? [])) chainCodes.add(code);
+			if (chainCodes.has('zh')) return undefined;
+			return '\n\nHint: your query is in Chinese. Pass lang: "zh" to reach the Chinese engines (duckduckgo-zh, wikipedia-zh).';
+		}
+		return '\n\nHint: your query is in Chinese, Japanese or Korean. None of the built-in engines declare support for that script — rephrase the query in English.';
 	}
 	if (CYRILLIC_SCRIPT.test(query)) {
 		const supported = new Set<string>();
@@ -312,7 +337,7 @@ export default function (pi: ExtensionAPI) {
 				if (cached) {
 					return text(
 						cached.results.length === 0
-							? `${renderSearch(cached)}${languageHint(query, chainEngines) ?? ''}`
+							? `${renderSearch(cached)}${languageHint(query, chainEngines, allEngines) ?? ''}`
 							: renderSearch(cached),
 						{
 							cached: true,
@@ -343,7 +368,7 @@ export default function (pi: ExtensionAPI) {
 				cacheFor(config).set(cacheKey, response);
 				return text(
 					response.results.length === 0
-						? `${renderSearch(response)}${languageHint(query, chainEngines) ?? ''}`
+						? `${renderSearch(response)}${languageHint(query, chainEngines, allEngines) ?? ''}`
 						: renderSearch(response),
 					{
 						engines: response.engines,

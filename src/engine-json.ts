@@ -50,7 +50,7 @@ function buildUrl(
 				missing = true;
 				return '';
 			}
-			return String(value);
+			return encodeURIComponent(String(value));
 		});
 		if (missing) return undefined;
 		return url || undefined;
