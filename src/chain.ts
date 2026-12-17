@@ -1,11 +1,13 @@
 import {runHtmlEngine} from './engine-html.js';
 import {runJsonEngine} from './engine-json.js';
+import {runXmlEngine} from './engine-xml.js';
 import {hasFilters, unsupported} from './filters.js';
 import type {Filters} from './filters.js';
 import {HttpError} from './http.js';
-import {pacer} from './pace.js';
+import {Pacer, pacer} from './pace.js';
 import {firstWords} from './query.js';
 import type {QuotaGate} from './quota.js';
+import {unwrapRedirect} from './unwrap.js';
 import type {Engine, EngineFailure, EngineResult, SearchResponse, SearchResult} from './types.js';
 
 export type SearchOptions = {
@@ -38,10 +40,31 @@ export type SearchOptions = {
 /** How many fan-out engines may be in flight at once. */
 export const FAN_OUT_CONCURRENCY = 3;
 
+/**
+ * A blocked answer that names no retry delay (a 202 challenge, a bare 403)
+ * still means "back off": without a park the next call re-hits the same limit.
+ */
+export const DEFAULT_BLOCKED_BACKOFF_MS = 30_000;
+
 type EngineAnswer = {
 	results: EngineResult[];
 	skipped: number;
+	unwrapped: number;
 };
+
+/**
+ * The pacer and the cooldown key: the recipe's `paceGroup`, else the host of
+ * its URL. Variants of one site (`duckduckgo`, `duckduckgo-de`) share a budget,
+ * so a park on one protects the others.
+ */
+function paceKey(engine: Engine): string {
+	if (engine.paceGroup) return engine.paceGroup;
+	try {
+		return new URL(engine.url).hostname;
+	} catch {
+		return engine.name;
+	}
+}
 
 /** A persisted quota is spent for its whole window; no request goes out. */
 export class QuotaExhaustedError extends Error {
@@ -58,13 +81,14 @@ function human(ms: number): string {
 }
 
 /**
- * Run one engine, after the pacer allows it. A blocked answer that names a
- * retry delay parks the engine for that long — in the session pacer and in the
- * persisted store, so a restart does not immediately re-hit it — and the next
- * call fails fast instead of spending another request on the same quota. A 429
- * spends the engine's persisted quota window outright. A timeout on a recipe
- * with `onTimeout` retries once with a shorter query, so a slow engine cannot
- * hold a fan-out slot for the whole budget.
+ * Run one engine, after the pacer allows it. A blocked answer parks the engine
+ * — for its `Retry-After` when it names one, else `blockedBackoffMs` (default
+ * 30 s) — in the session pacer and in the persisted store, so a restart does
+ * not immediately re-hit it and the next call fails fast instead of spending
+ * another request on the same limit. A 429 spends the engine's persisted quota
+ * window outright. A timeout on a recipe with `onTimeout` retries once with a
+ * shorter query, so a slow engine cannot hold a fan-out slot for the whole
+ * budget.
  */
 async function run(
 	engine: Engine,
@@ -76,22 +100,37 @@ async function run(
 	filters: Filters | undefined,
 	timeoutMs?: number,
 ) {
+	const key = paceKey(engine);
 	const parked = gate?.parkedUntil(engine) ?? 0;
-	if (parked > 0) pacer.cooldown(engine.name, parked);
-	await pacer.wait(engine.name, pacing?.[engine.name] ?? engine.minIntervalMs ?? 0, signal);
+	if (parked > 0) pacer.cooldown(key, parked);
+	const delay = pacer.delay(key);
+	if (delay > Pacer.MAX_WAIT_MS) {
+		// A spent quota is the durable fact (hours); a park is minutes. Report the
+		// quota first, and do not spend a unit on a call that will not go out.
+		const spent = gate?.spent(engine);
+		if (spent?.spent) throw new QuotaExhaustedError(engine.name, spent.retryAfterMs);
+		throw new Error(`rate limited: ${engine.name} may be called again in ${Math.ceil(delay / 1000)} s`);
+	}
 	const reservation = gate?.reserve(engine);
 	if (reservation && !reservation.ok) {
 		throw new QuotaExhaustedError(engine.name, reservation.retryAfterMs);
 	}
+	await pacer.wait(key, pacing?.[engine.name] ?? engine.minIntervalMs ?? 0, signal);
 	try {
-		return await (engine.kind === 'json'
+		const answer = await (engine.kind === 'json'
 			? runJsonEngine(engine, query, {limit, signal, timeoutMs, filters})
-			: runHtmlEngine(engine, query, {limit, signal, timeoutMs, filters}));
+			: engine.kind === 'xml'
+				? runXmlEngine(engine, query, {limit, signal, timeoutMs, filters})
+				: runHtmlEngine(engine, query, {limit, signal, timeoutMs, filters}));
+		return unwrapAnswer(answer);
 	} catch (error) {
 		if (error instanceof HttpError && error.kind === 'blocked') {
-			if (error.retryAfterMs) {
-				pacer.cooldown(engine.name, error.retryAfterMs);
-				gate?.park(engine, error.retryAfterMs);
+			// A 202 challenge carries no Retry-After; park anyway, or the next
+			// call spends another request on the same limit.
+			const backoff = error.retryAfterMs ?? engine.blockedBackoffMs ?? DEFAULT_BLOCKED_BACKOFF_MS;
+			if (backoff > 0) {
+				pacer.cooldown(key, backoff);
+				gate?.park(engine, backoff);
 			}
 			if (error.status === 429) gate?.exhaust(engine);
 		}
@@ -103,6 +142,18 @@ async function run(
 		}
 		throw error;
 	}
+}
+
+/** Decode engine redirectors (`duckduckgo.com/l/?uddg=…`) and count them. */
+function unwrapAnswer(answer: {results: EngineResult[]; skipped: number}): EngineAnswer {
+	let unwrapped = 0;
+	const results = answer.results.map((result) => {
+		const url = unwrapRedirect(result.url);
+		if (url === result.url) return result;
+		unwrapped++;
+		return {...result, url};
+	});
+	return {results, skipped: answer.skipped, unwrapped};
 }
 
 function failureReason(engine: Engine, error: unknown): string {
@@ -117,6 +168,11 @@ function failureReason(engine: Engine, error: unknown): string {
  * category runs its enabled engines by `order` (default 100), ties broken by
  * name. Names that match no engine are returned separately, so the caller can
  * report them instead of dropping them silently.
+ *
+ * A language-specific engine (`duckduckgo-de`, `qiita-com`, `wikipedia-ru`) is
+ * not part of the default chain: five DuckDuckGo variants on one host in every
+ * `web` search is a rate-limit storm, and German results in an English query
+ * are noise. It is reached through `lang` or an explicit `engines` list.
  */
 function pickChain(
 	engines: Engine[],
@@ -136,12 +192,49 @@ function pickChain(
 		}
 		return {chain, unknown};
 	}
+	const lang = options.lang?.toLowerCase();
 	return {
 		chain: engines
 			.filter((engine) => !engine.disabled && (!options.category || engine.category === options.category))
-			.sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.name.localeCompare(b.name)),
+			.filter((engine) =>
+				lang ? engine.languages?.includes(lang) : inDefaultChain(engine),
+			)
+			.sort(byOrder),
 		unknown: [],
 	};
+}
+
+/** An engine is in the default chain when it declares English or no language. */
+function inDefaultChain(engine: Engine): boolean {
+	return !engine.languages?.length || engine.languages.includes('en');
+}
+
+/**
+ * The engines a search would run, without running them: for hints and
+ * diagnostics that must describe the real chain, not every enabled engine.
+ */
+export function chainFor(engines: Engine[], options: SearchOptions): Engine[] {
+	return pickChain(engines, options).chain;
+}
+
+function byOrder(a: Engine, b: Engine): number {
+	return (a.order ?? 100) - (b.order ?? 100) || a.name.localeCompare(b.name);
+}
+
+/**
+ * The error for a chain where nothing answered. When every failure is a block
+ * or a spent quota, say what that means and name a way out, instead of leaving
+ * a bare `blocked` in front of the caller.
+ */
+function allFailed(failures: EngineFailure[]): Error {
+	const list = failures.map((failure) => `${failure.engine} (${failure.reason})`).join('; ');
+	const blocked = failures.every((failure) =>
+		/^(blocked|rate limited|quota exhausted)/.test(failure.reason),
+	);
+	const hint = blocked
+		? '. Every engine was blocked or rate limited; retry later, or try another category (reference, code) or an explicit engine such as wiby'
+		: '';
+	return new Error(`every engine failed: ${list}${hint}`);
 }
 
 /**
@@ -163,6 +256,7 @@ async function searchFirst(
 ): Promise<SearchResponse> {
 	const failures: EngineFailure[] = unknown.map((name) => ({engine: name, reason: 'no such engine'}));
 	let skipped = 0;
+	let unwrapped = 0;
 	let answered = 0;
 	const filtersIgnored: string[] = [];
 	for (const engine of chain) {
@@ -170,6 +264,7 @@ async function searchFirst(
 		try {
 			const answer = await run(engine, query, limit, signal, gate, pacing, filters);
 			skipped += answer.skipped;
+			unwrapped += answer.unwrapped;
 			answered++;
 			if (unsupported(engine, filters).length > 0) filtersIgnored.push(engine.name);
 			if (answer.results.length > 0) {
@@ -178,6 +273,7 @@ async function searchFirst(
 					engines: [engine.name],
 					failures,
 					skipped,
+					unwrapped,
 					filtersIgnored,
 				};
 			}
@@ -185,10 +281,8 @@ async function searchFirst(
 			failures.push({engine: engine.name, reason: failureReason(engine, error)});
 		}
 	}
-	if (answered > 0) return {results: [], engines: [], failures, skipped, filtersIgnored};
-	throw new Error(
-		`every engine failed: ${failures.map((failure) => `${failure.engine} (${failure.reason})`).join('; ')}`,
-	);
+	if (answered > 0) return {results: [], engines: [], failures, skipped, unwrapped, filtersIgnored};
+	throw allFailed(failures);
 }
 
 /** Search in `all` mode: run every engine, cap the concurrency, merge. */
@@ -207,6 +301,7 @@ async function searchAll(
 	// engine answered first.
 	const failures: (EngineFailure | undefined)[] = new Array(chain.length);
 	let skipped = 0;
+	let unwrapped = 0;
 	let next = 0;
 
 	const worker = async () => {
@@ -217,6 +312,7 @@ async function searchAll(
 				const answer = await run(engine, query, limit, signal, gate, pacing, filters);
 				answers[index] = answer;
 				skipped += answer.skipped;
+				unwrapped += answer.unwrapped;
 			} catch (error) {
 				failures[index] = {engine: engine.name, reason: failureReason(engine, error)};
 			}
@@ -242,11 +338,9 @@ async function searchAll(
 		// An engine that answered with nothing is not a failure: it answered.
 		// Only a chain where every engine errored is an error.
 		if (answers.some((answer) => answer !== undefined)) {
-			return {results: [], engines: [], failures: ordered, skipped, filtersIgnored};
+			return {results: [], engines: [], failures: ordered, skipped, unwrapped, filtersIgnored};
 		}
-		throw new Error(
-			`every engine failed: ${ordered.map((failure) => `${failure.engine} (${failure.reason})`).join('; ')}`,
-		);
+		throw allFailed(ordered);
 	}
 
 	return {
@@ -254,6 +348,7 @@ async function searchAll(
 		engines: contributing.map((engine) => engine.name),
 		failures: ordered,
 		skipped,
+		unwrapped,
 		filtersIgnored,
 	};
 }
@@ -306,34 +401,31 @@ export async function search(
 ): Promise<SearchResponse> {
 	const requested = options.limit ?? 10;
 	const limit = Number.isFinite(requested) ? Math.max(1, Math.trunc(requested)) : 10;
-	let {chain, unknown} = pickChain(engines, options);
-
-	if (chain.length === 0) {
-		throw new Error(
-			options.engines?.length
-				? `no such engine: ${options.engines.join(', ')}`
-				: `no engines in category "${options.category}"`,
-		);
-	}
 
 	// A language is a chain selector, not a per-engine filter: an engine that
 	// does not declare the language is not asked at all, rather than asked and
-	// reported in filtersIgnored.
+	// reported in filtersIgnored. Validate it before the chain is picked, since
+	// the pick uses it.
 	const lang = options.lang?.toLowerCase();
 	if (lang !== undefined && !/^[a-z]{2,3}$/.test(lang)) {
 		throw new Error(`lang must be a two- or three-letter code, got ${JSON.stringify(options.lang)}`);
 	}
-	if (lang && !options.engines?.length) {
-		chain = chain.filter((engine) => engine.languages?.includes(lang));
-		if (chain.length === 0) {
+	const {chain, unknown} = pickChain(engines, options);
+
+	if (chain.length === 0) {
+		if (options.engines?.length) throw new Error(`no such engine: ${options.engines.join(', ')}`);
+		if (lang) {
 			const declared = new Set<string>();
-			for (const engine of pickChain(engines, options).chain) {
+			for (const engine of engines) {
+				if (engine.disabled) continue;
+				if (options.category && engine.category !== options.category) continue;
 				for (const code of engine.languages ?? []) declared.add(code);
 			}
 			throw new Error(
 				`no engine in ${options.category ? `category "${options.category}"` : 'the chain'} declares language "${lang}"; declared: ${[...declared].sort().join(', ') || 'none'}`,
 			);
 		}
+		throw new Error(`no engines in category "${options.category}"`);
 	}
 
 	const filters = options.filters ?? {};

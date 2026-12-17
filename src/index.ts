@@ -1,9 +1,10 @@
 import {FetchCache, SearchCache} from './cache.js';
-import {search} from './chain.js';
+import {chainFor, search} from './chain.js';
 import {loadConfig} from './config.js';
 import type {Config} from './config.js';
 import {clearState, doctor} from './doctor.js';
-import {fetchPage, clampMaxChars} from './fetch.js';
+import {fetchPage, fetchPages, clampMaxChars} from './fetch.js';
+import type {Page, PageOutcome} from './fetch.js';
 import {readFilters} from './filters.js';
 import {QuotaStore, quotaGate, quotaPath} from './quota.js';
 import {loadEngines} from './recipes.js';
@@ -110,14 +111,20 @@ const SEARCH_PARAMETERS = {
 const FETCH_PARAMETERS = {
 	type: 'object',
 	properties: {
-		url: {type: 'string', description: 'The page to fetch'},
+		url: {type: 'string', description: 'The page to fetch (or use urls for up to three)'},
+		urls: {
+			type: 'array',
+			items: {type: 'string'},
+			description:
+				'Up to three pages to fetch in one call; each comes back as its own section, and one failure does not hide the others',
+		},
 		maxChars: {
 			type: 'number',
 			description:
 				'Cap on the returned text, in characters (default 30 000, range 1 000–200 000); a cut text ends with [truncated]',
 		},
 	},
-	required: ['url'],
+	required: [],
 } as const;
 
 function text(value: string, details?: Record<string, unknown>) {
@@ -193,8 +200,23 @@ function fetchCacheFor(config: Config): FetchCache {
 	return sharedFetchCache;
 }
 
-function renderPage(page: import('./fetch.js').Page): string {
+function renderPage(page: Page): string {
 	return `# ${page.title}\n\n${page.url}\n\n${page.text}`;
+}
+
+/** One section per URL, so a batch reads as separate pages. */
+export function renderPages(outcomes: PageOutcome[]): string {
+	return outcomes
+		.map((outcome) =>
+			outcome.page ? renderPage(outcome.page) : `# ${outcome.url}\n\n[error: ${outcome.error}]`,
+		)
+		.join('\n\n---\n\n');
+}
+
+/** `2026-08-20T08:48:51Z` → `2026-08-20`; a bare year stays as it is. */
+function shortDate(value: string): string {
+	const iso = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+	return iso ? iso[1] : value.slice(0, 24);
 }
 
 /** Drop the session caches and the shared quota store, so the next call starts
@@ -215,7 +237,7 @@ function renderSearch(response: SearchResponse): string {
 	if (response.results.length === 0) return `No results.${failed}${ignored}`;
 	const lines = response.results.map(
 		(result, index) =>
-			`${index + 1}. ${result.title} [${result.engine}]\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
+			`${index + 1}. ${result.title} [${result.engine}]${result.published ? ` · ${shortDate(result.published)}` : ''}\n   ${result.url}${result.snippet ? `\n   ${result.snippet.slice(0, 200)}` : ''}`,
 	);
 	return `${lines.join('\n\n')}${failed}${ignored}`;
 }
@@ -232,13 +254,16 @@ const CYRILLIC_SCRIPT = /[\u0400-\u04ff]/;
  */
 function languageHint(query: string, chain: Engine[]): string | undefined {
 	if (CJK_SCRIPT.test(query)) {
-		return '\n\nHint: your query is in Chinese, Japanese or Korean. The built-in keyless engines index few Asian technical articles — try rephrasing in English, or open a known URL with web_fetch.';
+		const supported = new Set<string>();
+		for (const engine of chain) for (const code of (engine.languages ?? [])) supported.add(code);
+		if (supported.has('zh') || supported.has('ja') || supported.has('ko')) return undefined;
+		return '\n\nHint: your query is in Chinese, Japanese or Korean. The built-in keyless engines index few Asian technical articles — pass lang: "zh" or lang: "ja" to reach the language-specific engines, or rephrase in English.';
 	}
 	if (CYRILLIC_SCRIPT.test(query)) {
 		const supported = new Set<string>();
 		for (const engine of chain) for (const code of (engine.languages ?? [])) supported.add(code);
 		if (supported.has('ru')) return undefined;
-		return '\n\nHint: your query is in Russian, but none of the selected engines declare Russian support. duckduckgo and cyberleninka search in Russian — add them to engines, or rephrase the query in English.';
+		return '\n\nHint: your query is in Russian, but none of the selected engines declare Russian support. Pass lang: "ru" (duckduckgo, cyberleninka, wikipedia-ru), or rephrase the query in English.';
 	}
 	return undefined;
 }
@@ -278,9 +303,10 @@ export default function (pi: ExtensionAPI) {
 				});
 
 				const allEngines = loadEngines(config);
-				const chainEngines = engines
-					? allEngines.filter((e) => engines.includes(e.name))
-					: allEngines.filter((e) => !e.disabled && e.category === category);
+				// The hint must describe the chain that actually ran, not every
+				// enabled engine: a language-specific engine is not in the default
+				// chain, so it cannot answer a query it was never asked.
+				const chainEngines = chainFor(allEngines, {category, engines, lang});
 				const cacheKey = SearchCache.key(query, category, engines, limit, mode, filters, lang);
 				const cached = cacheFor(config).get(cacheKey);
 				if (cached) {
@@ -291,11 +317,13 @@ export default function (pi: ExtensionAPI) {
 						{
 							cached: true,
 							engines: cached.engines,
-						count: cached.results.length,
-						failures: cached.failures,
-						skipped: cached.skipped,
-						filtersIgnored: cached.filtersIgnored,
-					});
+							count: cached.results.length,
+							failures: cached.failures,
+							skipped: cached.skipped,
+							unwrapped: cached.unwrapped,
+							filtersIgnored: cached.filtersIgnored,
+						},
+					);
 				}
 
 				const response = await search(allEngines, query, {
@@ -322,6 +350,7 @@ export default function (pi: ExtensionAPI) {
 						count: response.results.length,
 						failures: response.failures,
 						skipped: response.skipped,
+						unwrapped: response.unwrapped,
 						filtersIgnored: response.filtersIgnored,
 					},
 				);
@@ -340,43 +369,82 @@ export default function (pi: ExtensionAPI) {
 		promptGuidelines: [
 			'Use web_fetch when a web_search result’s snippet is not enough to answer the question.',
 			'Do not call web_fetch twice for the same URL in one session; reuse the text it returned.',
+			'Pass urls to web_fetch (up to three) to fetch several pages in one call; each page comes back as its own section.',
 			'web_fetch reads HTML, plain text, JSON and PDF; a scanned PDF has no text layer and will say so.',
 		],
 		parameters: FETCH_PARAMETERS,
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-			const url = String(params.url ?? '').trim();
-			if (!url) return failure('web_fetch', 'the url is empty');
+			const single = String(params.url ?? '').trim();
+			const urls = Array.isArray(params.urls)
+				? params.urls.map((value) => String(value).trim()).filter(Boolean)
+				: [];
+			const list = urls.length ? urls : single ? [single] : [];
+			if (list.length === 0) return failure('web_fetch', 'the url is empty');
+			if (list.length > 3) return failure('web_fetch', 'at most three urls per call');
 			try {
 				const config = loadConfig({cwd: projectCwd(ctx)});
 				const maxChars = clampMaxChars(
 					typeof params.maxChars === 'number' ? params.maxChars : config.maxChars,
 				);
 				const cache = fetchCacheFor(config);
-				const hit = cache.get(FetchCache.key(url, maxChars));
-				if (hit) {
-					return text(renderPage(hit), {
-						cached: true,
-						url: hit.url,
-						title: hit.title,
-						contentType: hit.contentType,
-						kind: hit.kind,
-						truncated: hit.truncated,
-					});
-				}
-				const page = await fetchPage(url, {
+				const options = {
 					timeoutMs: config.timeoutMs,
 					signal,
 					pdfMaxPages: config.pdfMaxPages,
 					maxChars,
 					cache,
-				});
-				return text(renderPage(page), {
-					url: page.url,
-					title: page.title,
-					contentType: page.contentType,
-					kind: page.kind,
-					truncated: page.truncated,
-				});
+				};
+				if (list.length === 1) {
+					const url = list[0];
+					const hit = cache.get(FetchCache.key(url, maxChars));
+					if (hit) {
+						return text(renderPage(hit), {
+							cached: true,
+							url: hit.url,
+							title: hit.title,
+							contentType: hit.contentType,
+							kind: hit.kind,
+							truncated: hit.truncated,
+							...(hit.probableJsRendered ? {probableJsRendered: true} : {}),
+						});
+					}
+					const page = await fetchPage(url, options);
+					return text(renderPage(page), {
+						url: page.url,
+						title: page.title,
+						contentType: page.contentType,
+						kind: page.kind,
+						truncated: page.truncated,
+						...(page.probableJsRendered ? {probableJsRendered: true} : {}),
+					});
+				}
+				const outcomes = await fetchPages(list, options);
+				const pages = outcomes.map((outcome) =>
+					outcome.page
+						? {
+								url: outcome.page.url,
+								title: outcome.page.title,
+								contentType: outcome.page.contentType,
+								kind: outcome.page.kind,
+								truncated: outcome.page.truncated,
+								...(outcome.page.probableJsRendered ? {probableJsRendered: true} : {}),
+							}
+						: {url: outcome.url, error: outcome.error},
+				);
+				const count = outcomes.filter((outcome) => outcome.page).length;
+				if (count === 0) {
+					return {
+						content: [
+							{
+								type: 'text' as const,
+								text: `web_fetch: ${outcomes.map((outcome) => `${outcome.url}: ${outcome.error}`).join('; ')}`,
+							},
+						],
+						details: {ok: false, pages},
+						isError: true,
+					};
+				}
+				return text(renderPages(outcomes), {pages, count});
 			} catch (error) {
 				return failure('web_fetch', (error as Error).message);
 			}

@@ -16,18 +16,24 @@ export class Pacer {
 	private readonly nextAt = new Map<string, number>();
 	private readonly cooldownUntil = new Map<string, number>();
 
-	/** Wait until `name` may be called again, then reserve the next slot. */
-	async wait(name: string, minIntervalMs: number, signal?: AbortSignal): Promise<void> {
+	/** Wait until `key` may be called again, then reserve the next slot. */
+	async wait(key: string, minIntervalMs: number, signal?: AbortSignal): Promise<void> {
 		const now = Date.now();
-		const readyAt = Math.max(this.nextAt.get(name) ?? 0, this.cooldownUntil.get(name) ?? 0);
-		const delay = readyAt - now;
+		const delay = this.delay(key);
 		// A fast-fail must not consume the next pacing slot.
 		if (delay > Pacer.MAX_WAIT_MS) {
-			throw new Error(`rate limited: ${name} may be called again in ${Math.ceil(delay / 1000)} s`);
+			throw new Error(`rate limited: ${key} may be called again in ${Math.ceil(delay / 1000)} s`);
 		}
-		if (minIntervalMs > 0) this.nextAt.set(name, Math.max(now, readyAt) + minIntervalMs);
+		if (minIntervalMs > 0) this.nextAt.set(key, Math.max(now, now + delay) + minIntervalMs);
 		if (delay <= 0) return;
 		await sleep(delay, signal);
+	}
+
+	/** How long until `key` may be called, in ms; 0 when it is free now. */
+	delay(key: string): number {
+		const now = Date.now();
+		const readyAt = Math.max(this.nextAt.get(key) ?? 0, this.cooldownUntil.get(key) ?? 0);
+		return Math.max(0, readyAt - now);
 	}
 
 	/** Park `name` for `ms` because the server asked us to back off. */

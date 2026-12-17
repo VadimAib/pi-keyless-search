@@ -45,8 +45,8 @@ function validate(engine: Engine): void {
 	// `never` after an exhaustive check; read it as `unknown` to keep the
 	// runtime guard meaningful.
 	const kind = (engine as {kind?: unknown}).kind;
-	if (kind !== 'json' && kind !== 'html') {
-		throw new Error(`"kind" must be "json" or "html", got ${JSON.stringify(kind)}`);
+	if (kind !== 'json' && kind !== 'html' && kind !== 'xml') {
+		throw new Error(`"kind" must be "json", "html" or "xml", got ${JSON.stringify(kind)}`);
 	}
 	if (engine.fields === null || typeof engine.fields !== 'object') {
 		throw new Error('"fields" must be an object with "title" and "url"');
@@ -61,6 +61,12 @@ function validate(engine: Engine): void {
 	// RubyGems); an empty `item` would match nothing.
 	if (kind === 'json' && typeof (engine as {results?: unknown}).results !== 'string') {
 		throw new Error('a json recipe needs "results" ("" when the root is the array)');
+	}
+	if (kind === 'xml') {
+		const results = (engine as {results?: unknown}).results;
+		if (typeof results !== 'string' || results.trim() === '') {
+			throw new Error('an xml recipe needs "results" (the repeated element, e.g. "entry")');
+		}
 	}
 	if (kind === 'html') required('item', (engine as {item?: unknown}).item);
 	if (engine.order !== undefined && !Number.isFinite(engine.order)) {

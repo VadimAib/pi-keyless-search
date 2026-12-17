@@ -1,0 +1,16 @@
+{
+	"name": "arxiv",
+	"category": "academic",
+	"kind": "xml",
+	"url": "https://export.arxiv.org/api/query?search_query=all:%22{query}%22&max_results={limit}",
+	"results": "entry",
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "link/@href", "required": true},
+		"snippet": {"path": "summary"},
+		"published": {"path": "published"}
+	},
+	"minIntervalMs": 3000,
+	"order": 80,
+	"languages": ["en"]
+}

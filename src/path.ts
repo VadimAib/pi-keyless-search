@@ -15,3 +15,11 @@ export function getString(value: unknown, path: string): string | undefined {
 	const found = getPath(value, path);
 	return typeof found === 'string' && found ? found : undefined;
 }
+
+/** Read a string or a finite number as text: a year is a number in some APIs. */
+export function getScalar(value: unknown, path: string): string | undefined {
+	const found = getPath(value, path);
+	if (typeof found === 'string') return found || undefined;
+	if (typeof found === 'number' && Number.isFinite(found)) return String(found);
+	return undefined;
+}

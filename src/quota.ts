@@ -72,6 +72,15 @@ export class QuotaStore {
 		this.write(state);
 	}
 
+	/** Whether the window is already spent, without spending a unit. */
+	spent(name: string, quota: Quota): {spent: boolean; retryAfterMs: number} {
+		const entry = roll(this.read().quotas[name], quota, this.now());
+		return {
+			spent: entry.count >= quota.limit,
+			retryAfterMs: Math.max(0, entry.resetAt - this.now()),
+		};
+	}
+
 	/** Park an engine for `ms` because the server asked us to back off. */
 	park(name: string, ms: number): void {
 		if (ms <= 0) return;
@@ -165,6 +174,8 @@ function windowEnd(now: number, window: Quota['window']): number {
 export interface QuotaGate {
 	reserve(engine: Engine): {ok: boolean; remaining: number; retryAfterMs: number};
 	exhaust(engine: Engine): void;
+	/** Whether the engine's window is spent, without spending a unit. */
+	spent(engine: Engine): {spent: boolean; retryAfterMs: number};
 	/** Persist a `Retry-After` park, so it survives a restart. */
 	park(engine: Engine, ms: number): void;
 	/** How long the engine is still parked, in ms; 0 when it is free. */
@@ -205,6 +216,11 @@ export function quotaGate(
 			if (!quotaEnabled) return;
 			const quota = overrides[engine.name] ?? engine.quota;
 			if (quota) store.exhaust(engine.name, quota);
+		},
+		spent(engine) {
+			if (!quotaEnabled) return {spent: false, retryAfterMs: 0};
+			const quota = overrides[engine.name] ?? engine.quota;
+			return quota ? store.spent(engine.name, quota) : {spent: false, retryAfterMs: 0};
 		},
 		park(engine, ms) {
 			if (!cooldownEnabled) return;

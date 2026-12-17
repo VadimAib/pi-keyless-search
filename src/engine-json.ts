@@ -1,7 +1,7 @@
 import {filterValues, filteredQuery, urlFragments} from './filters.js';
 import type {Filters} from './filters.js';
 import {fillTemplate, httpGet, HttpError} from './http.js';
-import {getPath, getString} from './path.js';
+import {getPath, getScalar, getString} from './path.js';
 import {tagQueryString} from './query.js';
 import type {EngineResult, FieldSpec, JsonEngine} from './types.js';
 
@@ -22,6 +22,15 @@ function stripHtml(value: string): string {
 function readField(item: unknown, spec: FieldSpec): string | undefined {
 	if (!spec.path) return undefined;
 	const value = getString(item, spec.path);
+	if (!value) return undefined;
+	const text = stripHtml(value);
+	return text || undefined;
+}
+
+/** A date field may be a number (a year) in some APIs; read it as text. */
+function readScalar(item: unknown, spec: FieldSpec): string | undefined {
+	if (!spec.path) return undefined;
+	const value = getScalar(item, spec.path);
 	if (!value) return undefined;
 	const text = stripHtml(value);
 	return text || undefined;
@@ -110,10 +119,12 @@ export async function runJsonEngine(
 			continue;
 		}
 		const snippet = engine.fields.snippet ? readField(item, engine.fields.snippet) : undefined;
+		const published = engine.fields.published ? readScalar(item, engine.fields.published) : undefined;
 		results.push({
 			title,
 			url: resultUrl,
 			...(snippet ? {snippet} : {}),
+			...(published ? {published} : {}),
 		});
 		if (results.length >= limit) break;
 	}

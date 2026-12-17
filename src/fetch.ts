@@ -12,6 +12,12 @@ export type Page = {
 	contentType: string;
 	/** How the body was read: HTML, plain text (incl. JSON/XML), or PDF. */
 	kind: 'html' | 'text' | 'pdf';
+	/**
+	 * The HTML is large but the extracted prose is tiny: the page renders its
+	 * content with JavaScript, and the text is page chrome. A silent stub is
+	 * worse than a named one, so the text carries a hint too.
+	 */
+	probableJsRendered?: boolean;
 };
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -241,54 +247,82 @@ function titleFromUrl(url: URL): string {
  * feed mirrors. When a page cannot be fetched directly, these alternatives are
  * tried before giving up. Each entry maps a host to a function that builds
  * alternative URLs from the blocked URL. An empty list means "no known
- * alternative" — the host is still listed so the error can name it.
+ * alternative" — the host is still listed so the error can name the barrier.
  *
- * Kept declarative so an operator can extend the map without touching the
- * HTTP layer. Measured working (200): registry.npmjs.org for npm,
- * api.stackexchange.com for Stack Overflow, medium.com/feed for Medium.
+ * A host matches its own name and every parent domain, so `zhuanlan.zhihu.com`
+ * inherits the `zhihu.com` entry. Kept declarative so an operator can extend
+ * the map without touching the HTTP layer. Measured working (200):
+ * registry.npmjs.org for npm, api.stackexchange.com for Stack Overflow,
+ * medium.com/feed for Medium.
  */
-const BOT_PROTECTION_ALTERNATES: Record<string, (url: URL) => string[]> = {
-	'www.npmjs.com': (url) => {
-		const m = /^\/package\/([^/?#]+)$/.exec(url.pathname);
-		if (!m) return [];
-		return [`https://registry.npmjs.org/${m[1]}`];
-	},
-	'stackoverflow.com': (url) => {
-		const m = /^\/questions\/(\d+)$/.exec(url.pathname);
-		if (!m) return [];
-		return [`https://api.stackexchange.com/2.3/questions/${m[1]}?filter=withbody&site=stackoverflow`];
-	},
-	'medium.com': (url) => {
-		const m = /^\/@([^/?#]+)$/.exec(url.pathname);
-		if (!m) return [];
-		return [`https://medium.com/feed/@${m[1]}`];
-	},
-	// CSDN: статьи за антибот-защитой, публичного keyless API для произвольной
-	// статьи нет. Пустой список — явно фиксирует, что альтернативы не connues.
-	'blog.csdn.net': () => [],
-	// Zhihu: ответы требуют JS или авторизации, keyless API нет.
-	'zhihu.com': () => [],
-	// Juejin: статьи требуют JS и специальных заголовков, keyless API нет.
-	'juejin.cn': () => [],
-	// aerith.net: истёкший сертификат, TLS-соединение отказывается.
-	'aerith.net': () => [],
-	// ysinc.co.jp: соединение сбрасывается (ECONNRESET), сетевая проблема.
-	'ysinc.co.jp': () => [],
-	// habr.com: статьи за антибот-защитой; публичного keyless-перехода на
-	// отдельную статью нет (хаб-корм https://habr.com/ru/rss/hubs/{alias}/
-	// существует, но раздел не вычленить из URL статьи).
-	'habr.com': () => [],
-	// vc.ru: посты за защитой; общий RSS https://vc.ru/rss существует, но не
-	// привязан к конкретному посту.
-	'vc.ru': () => [],
-	// practicum.yandex.ru: блог Практикума; keyless API или зеркала не найдено.
-	'practicum.yandex.ru': () => [],
+type BlockedHost = {
+	/** Why the host refuses a plain client, in one clause. */
+	reason: string;
+	/** Public API or mirror URLs to try instead; absent when none is known. */
+	alternates?: (url: URL) => string[];
 };
+
+const BOT_PROTECTION: Record<string, BlockedHost> = {
+	'www.npmjs.com': {
+		reason: 'the site blocks non-browser clients',
+		alternates: (url) => {
+			const m = /^\/package\/([^/?#]+)$/.exec(url.pathname);
+			if (!m) return [];
+			return [`https://registry.npmjs.org/${m[1]}`];
+		},
+	},
+	'stackoverflow.com': {
+		reason: 'the site blocks non-browser clients',
+		alternates: (url) => {
+			const m = /^\/questions\/(\d+)$/.exec(url.pathname);
+			if (!m) return [];
+			return [`https://api.stackexchange.com/2.3/questions/${m[1]}?filter=withbody&site=stackoverflow`];
+		},
+	},
+	'medium.com': {
+		reason: 'the site blocks non-browser clients',
+		alternates: (url) => {
+			const m = /^\/@([^/?#]+)$/.exec(url.pathname);
+			if (!m) return [];
+			return [`https://medium.com/feed/@${m[1]}`];
+		},
+	},
+	// CSDN: articles sit behind anti-bot protection; there is no keyless API for
+	// an arbitrary article. No alternates: the entry exists so the error can say so.
+	'blog.csdn.net': {reason: 'articles sit behind anti-bot protection; no keyless API for an arbitrary article'},
+	// Zhihu: answers need JavaScript or a login; no keyless API.
+	'zhihu.com': {reason: 'answers require JavaScript or authentication'},
+	// Juejin: articles need JavaScript and custom headers; no keyless API.
+	'juejin.cn': {reason: 'articles require JavaScript and custom headers'},
+	// aerith.net: expired certificate, the TLS connection is refused.
+	'aerith.net': {reason: 'expired TLS certificate; the connection is refused'},
+	// ysinc.co.jp: the connection is reset (ECONNRESET), a network problem.
+	'ysinc.co.jp': {reason: 'the connection is reset (ECONNRESET)'},
+	// habr.com: articles sit behind anti-bot protection; there is no keyless
+	// per-article fallback (the hub RSS exists but is not tied to an article URL).
+	'habr.com': {reason: 'articles sit behind anti-bot protection; the hub RSS is not tied to an article URL'},
+	// vc.ru: posts sit behind protection; the general RSS exists but is not tied
+	// to a particular post.
+	'vc.ru': {reason: 'posts sit behind protection; the general RSS is not tied to a post'},
+	// practicum.yandex.ru: no keyless API or mirror located.
+	'practicum.yandex.ru': {reason: 'no keyless API or mirror located'},
+};
+
+/** The barrier entry for a URL's host or any parent domain, if known. */
+export function blockedHostFor(url: URL): BlockedHost | undefined {
+	const parts = url.hostname.toLowerCase().split('.');
+	// Stop before the public suffix: `com` is never an entry.
+	for (let index = 0; index < parts.length - 1; index++) {
+		const host = parts.slice(index).join('.');
+		const entry = BOT_PROTECTION[host];
+		if (entry) return entry;
+	}
+	return undefined;
+}
 
 /** Alternatives for a blocked URL, or an empty list when none are known. */
 export function alternateUrlsFor(url: URL): string[] {
-	const build = BOT_PROTECTION_ALTERNATES[url.hostname];
-	return build ? build(url) : [];
+	return blockedHostFor(url)?.alternates?.(url) ?? [];
 }
 
 /** True when the error looks like bot protection or a temporary access
@@ -306,28 +340,28 @@ function isAccessBarrier(error: unknown): boolean {
 	);
 }
 
+/** Options shared by `fetchPage` and `fetchPages`. */
+export type FetchOptions = {
+	timeoutMs?: number;
+	signal?: AbortSignal;
+	allowPrivate?: boolean;
+	pdfMaxPages?: number;
+	maxChars?: number;
+	cache?: FetchCache;
+	/**
+	 * Test seam: overrides the built-in Cloudflare mirror map. Not part of
+	 * the web_fetch API; defaults to `alternateUrlsFor`.
+	 */
+	alternateUrls?: (url: URL) => string[];
+};
+
 /** Fetch a page and return its readable text, with a size cap and an SSRF guard.
  * `allowPrivate` skips the private-host guard; it is a test seam and is never
  * exposed to the model. `pdfMaxPages` caps how many PDF pages are read.
  * `maxChars` caps the returned text; the text ends with `[truncated]` when the
  * cap was hit. `cache`, when given, answers a repeated URL from memory and
  * stores the page. */
-export async function fetchPage(
-	raw: string,
-	options: {
-		timeoutMs?: number;
-		signal?: AbortSignal;
-		allowPrivate?: boolean;
-		pdfMaxPages?: number;
-		maxChars?: number;
-		cache?: FetchCache;
-		/**
-		 * Test seam: overrides the built-in Cloudflare mirror map. Not part of
-		 * the web_fetch API; defaults to `alternateUrlsFor`.
-		 */
-		alternateUrls?: (url: URL) => string[];
-	} = {},
-): Promise<Page> {
+export async function fetchPage(raw: string, options: FetchOptions = {}): Promise<Page> {
 	const maxChars = clampMaxChars(options.maxChars);
 	const cached = options.cache?.get(FetchCache.key(raw, maxChars));
 	if (cached) return cached;
@@ -393,9 +427,12 @@ export async function fetchPage(
 			if (result === undefined) {
 				const list = alternates.join(', ') || 'none configured';
 				const status = httpError.status ?? 'access barrier';
+				const reason =
+					blockedHostFor(url)?.reason ??
+					'the site blocks non-browser clients or is otherwise unreachable';
 				throw new Error(
-					`${url.hostname} refused the request (HTTP ${status}): the site blocks non-browser clients ` +
-						`or is otherwise unreachable. Tried alternatives: ${list}. ` +
+					`${url.hostname} refused the request (HTTP ${status}): ${reason}. ` +
+						`Tried alternatives: ${list}. ` +
 						'Try the site\'s own API or a mirror (e.g. registry.npmjs.org for npm, ' +
 						'api.stackexchange.com for Stack Overflow), or another source',
 				);
@@ -416,14 +453,15 @@ export async function fetchPage(
 
 	let title: string;
 	let text: string;
+	let probableJsRendered = false;
 	if (kind === 'html') {
 		const html = decodeHtml(result.bytes, result.contentType);
 		const parsed = await htmlToMarkdown(html, result.url);
 		title = parsed.title;
 		text = parsed.text;
-		// JS-сайты часто оставляют <title> пустым, но’embедят заголовок и
-		// описание в __NEXT_DATA__, JSON-LD или Open Graph meta. Берём их,
-		// если свой заголовок не нашёлся.
+		// JS sites often leave <title> empty but embed the title and description
+		// in __NEXT_DATA__, JSON-LD or Open Graph meta. Use them when the page
+		// has no title of its own.
 		if (!title || title === result.url) {
 			const embedded = extractEmbedded(html);
 			if (embedded.title) title = embedded.title;
@@ -432,6 +470,15 @@ export async function fetchPage(
 			} else if (embedded.description && !text) {
 				text = embedded.description;
 			}
+		}
+		// A big document with almost no prose is a JS shell: the article body is
+		// not in the HTML at all, and what is left is navigation and copyright.
+		// Measured: developer.aliyun.com/article/… is 193 KB of HTML with 294
+		// characters of prose; a normal article is 2 000+.
+		const prose = text.replace(/\[[^\]]*\]\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+		probableJsRendered = prose.length < 600 && html.length > 50_000;
+		if (probableJsRendered) {
+			text = `${text}\n\n[hint: this page renders its content with JavaScript; the text above is page chrome. Try the site's API, a mirror, or another source.]`.trim();
 		}
 	} else if (kind === 'pdf') {
 		title = titleFromUrl(new URL(result.url));
@@ -452,7 +499,29 @@ export async function fetchPage(
 		truncated,
 		contentType: result.contentType,
 		kind,
+		...(probableJsRendered ? {probableJsRendered: true} : {}),
 	};
 	options.cache?.set(FetchCache.key(raw, maxChars), page);
 	return page;
+}
+
+/** One URL of a batch: the page, or why it could not be read. */
+export type PageOutcome = {url: string; page?: Page; error?: string};
+
+/**
+ * Fetch several pages, one outcome per URL: a failure on one page does not
+ * hide the others. Each URL goes through the same SSRF guard and cache as a
+ * single `fetchPage` call.
+ */
+export async function fetchPages(
+	rawUrls: string[],
+	options: FetchOptions = {},
+): Promise<PageOutcome[]> {
+	const settled = await Promise.allSettled(rawUrls.map((raw) => fetchPage(raw, options)));
+	return rawUrls.map((url, index) => {
+		const outcome = settled[index];
+		return outcome.status === 'fulfilled'
+			? {url, page: outcome.value}
+			: {url, error: (outcome.reason as Error).message};
+	});
 }

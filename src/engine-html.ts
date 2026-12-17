@@ -97,7 +97,15 @@ export async function runHtmlEngine(
 		const snippet = engine.fields.snippet
 			? readField($, item, engine.fields.snippet, finalUrl)
 			: undefined;
-		results.push({title, url: resultUrl, ...(snippet ? {snippet} : {})});
+		const published = engine.fields.published
+			? readField($, item, engine.fields.published, finalUrl)
+			: undefined;
+		results.push({
+			title,
+			url: resultUrl,
+			...(snippet ? {snippet} : {}),
+			...(published ? {published} : {}),
+		});
 		if (results.length >= limit) break;
 	}
 

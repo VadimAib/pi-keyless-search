@@ -71,6 +71,18 @@ export type EngineBase = {
 	queryStyle?: 'text' | 'tags';
 	/** Minimum spacing between requests to this engine, in milliseconds. */
 	minIntervalMs?: number;
+	/**
+	 * Pacing and cooldown key. Default: the host of `url`, so variants of one
+	 * site (`duckduckgo`, `duckduckgo-de`) share one budget instead of each
+	 * getting its own and firing five requests in a second.
+	 */
+	paceGroup?: string;
+	/**
+	 * How long a blocked answer without `Retry-After` parks the engine, in
+	 * milliseconds. Default 30 000; `0` disables the park. A 202 challenge
+	 * carries no delay, and without a park the next call re-hits the same limit.
+	 */
+	blockedBackoffMs?: number;
 	/** How the engine takes a date range; absent means it takes none. */
 	dateFilter?: {since?: DateFilter; until?: DateFilter};
 	/** How the engine pages; absent means it takes no page parameter. */
@@ -109,6 +121,8 @@ export type EngineBase = {
 		title: FieldSpec;
 		url: FieldSpec;
 		snippet?: FieldSpec;
+		/** Publication date, when the engine returns one; shown next to the title. */
+		published?: FieldSpec;
 	};
 };
 
@@ -132,13 +146,26 @@ export type HtmlEngine = EngineBase & {
 	blocked?: string[];
 };
 
-export type Engine = JsonEngine | HtmlEngine;
+/**
+ * An XML feed (Atom, RSS). `results` is a slash path to the repeated element
+ * (`entry`, `channel/item`); a field path is a slash path inside one item, and
+ * a trailing `@name` reads an attribute instead of the text (`link/@href`).
+ */
+export type XmlEngine = EngineBase & {
+	kind: 'xml';
+	/** Slash-separated path to the repeated element, e.g. `entry`. */
+	results: string;
+};
+
+export type Engine = JsonEngine | HtmlEngine | XmlEngine;
 
 /** One hit as an engine returns it, before the chain names the engine. */
 export type EngineResult = {
 	title: string;
 	url: string;
 	snippet?: string;
+	/** Publication date as the engine gives it; rendered as-is (trimmed). */
+	published?: string;
 };
 
 export type SearchResult = EngineResult & {
@@ -158,6 +185,8 @@ export type SearchResponse = {
 	failures: EngineFailure[];
 	/** Items skipped because a required field was missing (summed across engines). */
 	skipped: number;
+	/** Result URLs decoded out of an engine's own redirector (DuckDuckGo `uddg`). */
+	unwrapped: number;
 	/** Engines that answered but do not support the requested date range or sort. */
 	filtersIgnored: string[];
 };

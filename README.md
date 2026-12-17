@@ -8,9 +8,10 @@ API keys. Two tools:
 - **`web_fetch`** — fetch a page and get its readable text, with an SSRF guard.
 
 Engines are plain recipes (a URL template, HTTP method, and field paths), so any
-keyless JSON or HTML API can be added without code. SearXNG is intentionally not
-the foundation: public instances measured as unusable defaults (HTML instead of
-JSON, or 429), so the built-in engines stand on their own.
+keyless JSON, HTML or XML API can be added without code. SearXNG is
+intentionally not the foundation: public instances measured as unusable
+defaults (HTML instead of JSON, or 429), so the built-in engines stand on their
+own.
 
 ## Install
 
@@ -47,7 +48,7 @@ producing engine named, e.g.
 | `until` | Only results published before this day (`YYYY-MM-DD`). |
 | `page` | Page number, 1-based (default 1). |
 | `sort` | `relevance` (default) or `date` (newest first, where the engine supports it). |
-| `lang` | Language code (`ru`, `ja`, `zh`, `de`, `fr`, `es`, `en`); keeps only the engines whose recipe declares it. Ignored when `engines` is set. |
+| `lang` | Language code (`ru`, `ja`, `zh`, `de`, `fr`, `es`, `en`, …); keeps only the engines whose recipe declares it. Language-specific engines are not in the default chain, so `lang` is how they are reached. Ignored when `engines` is set. |
 
 **Filters.** A date range, a page and a sort order are passed only to the
 engines whose recipe declares how to take them; the rest are named in
@@ -59,9 +60,12 @@ paging simply answers page 1.
 
 **Language.** `lang` is a chain selector, not a filter: an engine that does not
 declare the language is not asked at all, so it cannot spend a request or a
-quota. When no engine in the category declares it, the call is an error that
-lists the languages the category does declare — `lang: "zh"` on `web` says so
-and points at `reference`, where `wikipedia-zh` lives.
+quota. The default chain of a category keeps only engines that declare `en` (or
+declare no language), so a language-specific engine is reached by naming its
+language: `lang: "de"` on `web` runs `duckduckgo-de`, `pro-linux-de` and
+`t3n-de`; `lang: "zh"` runs `duckduckgo-zh`; `lang: "ru"` on `reference` runs
+`wikipedia-ru`. When no engine in the category declares the language, the call
+is an error that lists the languages the category does declare.
 
 Which engines take what (measured 2026-12-16):
 
@@ -99,9 +103,12 @@ iterating on a question does not re-spend per-IP quotas (Mwmbl 1000/month,
 GitHub 10/minute). A cache hit returns the stored answer with `cached: true`.
 
 **Pacing.** A recipe can set `minIntervalMs` to space requests to that engine;
-the pacer is session-wide and shared by concurrent searches. GitHub is paced at
-6 s (10/minute), Crossref, Mwmbl and Wiby at 1 s. A blocked answer that carries
-`Retry-After` or `X-RateLimit-Reset` parks the engine for that long, and a wait
+the pacer is session-wide and shared by concurrent searches. The bucket is the
+host of the recipe's URL (`paceGroup` overrides it), so variants of one site
+share a budget: `duckduckgo` and `duckduckgo-ru` cannot fire together. GitHub is
+paced at 6 s (10/minute), arXiv at 3 s, Crossref, Mwmbl and Wiby at 1 s. A
+blocked answer parks the engine — for its `Retry-After` or `X-RateLimit-Reset`
+when it names one, else for `blockedBackoffMs` (default 30 s) — and a wait
 longer than 10 s fails fast with a `rate limited` failure instead of hanging the
 call. Pacing regulates frequency, not a monthly quota: Mwmbl's 1000/month still
 relies on the cache.
@@ -111,6 +118,7 @@ relies on the cache.
 | Param | Meaning |
 |---|---|
 | `url` | The page to fetch. |
+| `urls` | Up to three pages in one call; each comes back as its own section, and one failure does not hide the others. |
 | `maxChars` | Cap on the returned text in characters (default 30 000, range 1 000–200 000). |
 
 Returns the page title and its readable text. HTML is parsed and rendered as
@@ -132,6 +140,12 @@ text at `maxChars` (default 30 000): a cut text ends with `[truncated]` and
 one. A repeated fetch of the same URL and cap is answered from the session page
 cache (TTL 5 minutes, 100 entries, `details.cached: true` on a hit) instead of
 re-hitting the network; a stale page is refetched.
+
+A page that renders its content with JavaScript comes back as page chrome: the
+HTML is large, the extracted prose is tiny. Rather than return a silent stub,
+`web_fetch` sets `details.probableJsRendered: true` and appends a hint to the
+text, so the model knows to look for the site's API, a mirror or another source
+(measured on `developer.aliyun.com`: 193 KB of HTML, 294 characters of prose).
 
 Private hosts (loopback, `10/8`, `192.168/16`, link-local, `.local`) are refused.
 The check runs inside the DNS lookup, so the address that is validated is the
@@ -173,41 +187,50 @@ The content is usually reachable another way (all measured `200`):
 | habr.com | none found: articles sit behind anti-bot protection; the hub RSS exists but is not tied to an article URL |
 | vc.ru | none found: posts sit behind protection; the general RSS exists but is not tied to a post |
 | practicum.yandex.ru | none found: no keyless API or mirror located |
+| developer.aliyun.com | none: the article body is rendered by JavaScript; `web_fetch` flags it as `probableJsRendered` |
+
+The map matches the host and every parent domain, so `zhuanlan.zhihu.com`
+inherits the `zhihu.com` entry, and each entry carries the measured reason,
+which the error repeats instead of a generic "blocks non-browser clients".
 
 ## Built-in engines
 
-55 recipes ship in `recipes/core/`. 25 are enabled by default; the other
-30 are present but off until you name them (or clear `disabled`).
+67 recipes ship in `recipes/core/`. 37 are enabled; the default chain of a
+category keeps only the ones that declare `en` (or declare no language), so a
+language-specific engine is reached with `lang` or an explicit `engines` list.
 
-| Category | Enabled by default |
-|---|---|
-| `academic` | crossref, cyberleninka |
-| `code` | github, npm, stackexchange |
-| `reference` | openlibrary, wikipedia-de, wikipedia-es, wikipedia-fr, wikipedia-ja, wikipedia-ru, wikipedia-zh |
-| `news` | hn, devto |
-| `media` | openverse |
-| `web` | duckduckgo, duckduckgo-de, duckduckgo-es, duckduckgo-fr, duckduckgo-ru, mwmbl, wiby |
+| Category | Default chain | Also enabled, reached with `lang` |
+|---|---|---|
+| `academic` | arxiv, crossref, cyberleninka | — |
+| `code` | github, npm, stackexchange | — |
+| `reference` | wikipedia-en, openlibrary | wikipedia-de, -es, -fr, -hi, -it, -ja, -ko, -pt, -ru, -zh |
+| `news` | devto, hn | — |
+| `media` | openverse | — |
+| `web` | duckduckgo, mwmbl, wiby | duckduckgo-de, -es, -fr, -hi, -it, -ja, -ko, -pt, -ru, -zh; pro-linux-de, t3n-de; qiita-com |
 
 Opt-in (add to `engines`, or remove from `disabled`): europepmc, zenodo, doaj,
 internet archive (`archive`), gitlab, huggingface, nuget, packagist,
-rubygems, dockerhub, plus the not-yet-live-verified 4pda-ru, 01net-com,
+rubygems, dockerhub, plus the 20 recipes that were re-probed on 2026-12-17 and
+still fail (stale selectors, 403/404, connection reset): 4pda-ru, 01net-com,
 51cto, baidu-baike, barrapunto-com, cnblogs, coolshell, developpez-com,
 golem-de, habr-com, heise-de, hudong, infoq-cn, meneame-net, oschina,
-ruanyifeng, segmentfault, v2ex, zenn-dev.
+ruanyifeng, segmentfault, v2ex, zenn-dev, hatena.
 
-`web` has seven engines: DuckDuckGo is the primary general web engine and
-returns results for programming and documentation queries (for example
-`typescript` → typescriptlang.org, Wikipedia, W3Schools); four DuckDuckGo
-language variants (`duckduckgo-de/-es/-fr/-ru`, via the `kl` parameter) share
-its markup; Mwmbl is a general index with a 1000 requests/month per-IP quota
-that cannot be raised (its API takes no key); Wiby is the small,
-hand-curated "classic web" fallback when the other two have nothing. All run
-in `all` mode and are merged by rank, so a spent Mwmbl quota no longer kills
-`web` search — the others still answer.
+`web` runs three engines by default: DuckDuckGo is the primary general web
+engine and returns results for programming and documentation queries (for
+example `typescript` → typescriptlang.org, Wikipedia, W3Schools); Mwmbl is a
+general index with a 1000 requests/month per-IP quota that cannot be raised (its
+API takes no key); Wiby is the small, hand-curated "classic web" fallback when
+the other two have nothing. All run in `all` mode and are merged by rank, so a
+spent Mwmbl quota does not kill `web` search — the others still answer. The ten
+DuckDuckGo language variants (`kl=…`) and the German and Japanese engines are
+enabled but not in the default chain: `lang: "de"` runs `duckduckgo-de`,
+`pro-linux-de` and `t3n-de`; `lang: "ja"` runs `duckduckgo-ja` and `qiita-com`.
 
 DuckDuckGo result links go through a `duckduckgo.com/l/?uddg=…` redirect that
-a browser follows; a plain HTTP client (including `web_fetch`) may get `400` on
-them, so rely on the inline title and snippet, or open the link in a browser.
+answers `400` to a plain HTTP client. The chain decodes the `uddg` parameter
+into the real URL before returning it, and `details.unwrapped` counts how many
+were decoded, so the URL in a result is citable.
 
 ### Documentation and process articles
 
@@ -222,19 +245,20 @@ query such as "документируй только в конце сессии"
 
 Europe PMC is opt-in because it is slow on multi-word queries: it gets 15 s,
 then one retry with a shorter query at 10 s (see `onTimeout` below). Name it
-explicitly for a deep academic search; the default `academic` chain is Crossref
-plus CyberLeninka.
+explicitly for a deep academic search; the default `academic` chain is arXiv,
+Crossref and CyberLeninka.
 
 Which endpoints actually work changes over time; re-probe before relying on a
 row.
 
 #### Chinese and Japanese documentation searches
 
-None of the built-in engines indexes Chinese- or Japanese-language technical
-articles well: queries like `软件文档 实现后` or `敏捷开发 文档` return npm
-packages or nothing at all, and sources that do cover them (CSDN for China,
-aerith.net for Japan) are behind anti-bot protection or have expired
-certificates, so `web_fetch` cannot reach them either.
+The built-in engines index few Chinese- or Japanese-language technical
+articles: queries like `软件文档 实现后` or `敏捷开发 文档` return npm packages
+or nothing at all, and sources that do cover them (CSDN for China, aerith.net
+for Japan) are behind anti-bot protection or have expired certificates, so
+`web_fetch` cannot reach them either. DuckDuckGo's `zh`/`ja` variants and
+`qiita-com` are the exception, and they are reached with `lang`.
 
 Workaround that works in practice:
 
@@ -244,12 +268,16 @@ Workaround that works in practice:
   `403`/`521`/certificate errors on CSDN, Zhihu, Juejin, aerith.net and
   ysinc.co.jp; the tool names the barrier and the alternatives it tried.
 
-Per-language Wikipedia (`wikipedia-ru/ja/zh/de/fr/es`) and DuckDuckGo
-(`duckduckgo-ru/de/fr/es`) recipes ship enabled by default and cover those
-languages via Wikipedia and DuckDuckGo itself. Dedicated Chinese/Japanese
-sources (`baidu-baike`, `qiita-com`, `zenn-dev` and others) also ship as
-recipes but are disabled pending live verification — name them with
-`engines: [...]` after a successful live probe.
+Per-language Wikipedia (`wikipedia-zh/ja/…`) and DuckDuckGo
+(`duckduckgo-zh/ja/…`) recipes ship enabled and are reached with `lang`:
+`web_search(query: "软件文档", lang: "zh")` runs `duckduckgo-zh`, and
+`web_search(query: "ドキュメント", category: "reference", lang: "ja")` runs
+`wikipedia-ja`. `qiita-com` (Japanese) is in the `web` chain for `lang: "ja"`.
+The remaining Chinese and Japanese recipes (`baidu-baike`, `zenn-dev`,
+`cnblogs`, `oschina`, `infoq-cn`, `coolshell`, `ruanyifeng`, `51cto`, `v2ex`,
+`segmentfault`, `hudong`, `hatena`) were re-probed on 2026-12-17 and all fail —
+their selectors are stale or the site answers 403/404. They stay disabled until
+rewritten.
 For the sites below (CSDN, Zhihu, Juejin, aerith.net, ysinc.co.jp) there are
 no keyless APIs, so no engine can be added for them without a key or a
 JavaScript renderer.
@@ -276,6 +304,7 @@ config.
   "engines": null,
   "disabled": ["mwmbl"],
   "mode": "all",
+  "lang": null,
   "cacheTtlMs": 300000,
   "cacheMax": 100,
   "pdfMaxPages": 20,
@@ -295,6 +324,9 @@ Precedence, highest first:
 3. A recipe in `recipes` with the same `name` replaces a built-in one.
 4. `disabled` removes built-in engines from the default chain; naming an engine
    in `engines` re-includes it.
+
+`lang` sets a default language for every search, the same selector as the tool
+parameter; `null` (the default) means no language filter.
 
 ## Adding your own engine
 
@@ -406,11 +438,40 @@ answer a different question than the one asked.
 `ready` / `empty` / `blocked` selectors mark rendered, no-results, and
 challenge pages. See `src/types.ts` for the full field set.
 
+`kind: "xml"` reads an Atom or RSS feed: `results` is a slash path to the
+repeated element (`entry`, `channel/item`), a field path is a slash path inside
+one item, and a trailing `@name` reads an attribute instead of the text. The
+arXiv recipe is the example:
+
+```json
+{
+  "name": "arxiv",
+  "category": "academic",
+  "kind": "xml",
+  "url": "https://export.arxiv.org/api/query?search_query=all:%22{query}%22&max_results={limit}",
+  "results": "entry",
+  "fields": {
+    "title": {"path": "title"},
+    "url": {"path": "link/@href", "required": true},
+    "snippet": {"path": "summary"},
+    "published": {"path": "published"}
+  },
+  "minIntervalMs": 3000
+}
+```
+
+`fields.published` is optional on every kind: when a recipe names it, the date
+is shown next to the title (`2026-08-20T08:48:51Z` → `2026-08-20`; a bare year
+is shown as it is).
+
 `minIntervalMs` spaces requests to one engine (session-wide). Set it to the
-engine's published rate: GitHub 10/minute is `6000`, Crossref 1/second is
-`1000`. A `429`/`403` with `Retry-After` or `X-RateLimit-Reset` parks the engine
-for that long automatically. A config `"minIntervalMs": {"mwmbl": 2000}`
-overrides the recipe field by engine name.
+engine's published rate: GitHub 10/minute is `6000`, arXiv 3/second is `3000`,
+Crossref 1/second is `1000`. The pacing bucket is the host of the URL, so
+variants of one site share it; `paceGroup` overrides the key. A blocked answer
+parks the engine — for its `Retry-After` or `X-RateLimit-Reset` when it names
+one, else for `blockedBackoffMs` (default 30 000; `0` disables the park). A
+config `"minIntervalMs": {"mwmbl": 2000}` overrides the recipe field by engine
+name.
 
 ### Tag-based engines (`queryStyle`)
 
@@ -431,7 +492,8 @@ dropped) — and rendered as repeated parameters: `?tag=linear&tag=rust`.
 ```
 
 dev.to uses this: its API takes several tags with AND logic, and a tag with a
-space 404s, so `linear b` becomes `tag=linear&tag=b`. It stays off by default.
+space 404s, so `linear b` becomes `tag=linear&tag=b`. It is enabled by default
+in `news`.
 
 ### Timeout fallback (`onTimeout`)
 
@@ -543,9 +605,12 @@ cannot be installed together: the second registration conflicts. To switch:
 
 What is better here: `web_fetch` returns Markdown with links and code fences
 and marks a cut page with `[truncated]`; PDFs are text-extracted; non-UTF-8
-pages decode; per-engine quotas and rate-limit parks persist across restarts;
-`/websearch doctor` shows what is in force; `web_search` takes a date range, a
-page and a sort order where the engine supports them. What is not:
+pages decode; a JavaScript shell is named instead of returned as a silent stub;
+up to three pages can be fetched in one call; per-engine quotas and rate-limit
+parks persist across restarts; `/websearch doctor` shows what is in force;
+`web_search` takes a language selector, a date range, a page and a sort order
+where the engine supports them, and decodes DuckDuckGo's redirect links into
+citable URLs. What is not:
 Cloudflare-protected sites that answer 403 to a plain HTTP client (npmjs.com,
 stackoverflow.com, reddit.com) are refused here too — webveil's TLS
 impersonation does not get them either (measured 2026-12-16) — and there is no
@@ -557,4 +622,4 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-Last updated: 2026-12-17, v0.2.1.
+Last updated: 2026-12-17, v0.4.0 (unreleased).

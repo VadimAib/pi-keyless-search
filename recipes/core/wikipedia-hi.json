@@ -1,0 +1,16 @@
+{
+	"name": "wikipedia-hi",
+	"category": "reference",
+	"kind": "json",
+	"url": "https://hi.wikipedia.org/w/api.php?action=query&list=search&srsearch={query}&format=json&srlimit={limit}",
+	"results": "query/search",
+	"urlTemplate": "https://hi.wikipedia.org/wiki/{title}",
+	"fields": {
+		"title": {"path": "title"},
+		"url": {"path": "title", "required": true},
+		"snippet": {"path": "snippet"}
+	},
+	"minIntervalMs": 1000,
+	"order": 100,
+	"languages": ["hi"]
+}
