@@ -34,11 +34,11 @@
     ]
   },
   "scripts": {
-    "build": "tsc --outDir dist --noEmit false",
-    "test": "node --test \"test/**/*.test.mjs\"",
-    "smoke": "node scripts/smoke.mjs",
-    "probe": "node scripts/probe.mjs",
-    "typecheck": "tsc --noEmit"
+    "build": "tsc -p .dev/tsconfig.json --outDir dist --noEmit false",
+    "test": "node --test \".dev/test/**/*.test.mjs\"",
+    "smoke": "node .dev/scripts/smoke.mjs",
+    "probe": "node .dev/scripts/probe.mjs",
+    "typecheck": "tsc -p .dev/tsconfig.json --noEmit"
   },
   "engines": {
     "node": ">=22"
